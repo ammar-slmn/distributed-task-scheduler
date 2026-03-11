@@ -20,6 +20,7 @@
 
     <modules>
         <module>common</module>
+        <module>infra</module>
         <module>api</module>
         <module>scheduler</module>
         <module>worker</module>
