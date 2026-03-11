@@ -1,3 +1,13 @@
-AGENT.md
+/.codex
+.idea
 
 .env
+target/
+
+.classpath
+.project
+.factorypath
+.settings/
+
+# Build output
+bin/

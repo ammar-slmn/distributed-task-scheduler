@@ -1,0 +1,30 @@
+spring:
+  application:
+    name: worker
+
+server:
+  port: ${SERVER_PORT:8082}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+tasks:
+  mode: ${MODE}
+  lease-duration-seconds: ${LEASE_DURATION_SECONDS}
+  lease-renew-seconds: ${LEASE_RENEW_SECONDS}
+  max-retries-default: ${MAX_RETRIES_DEFAULT}
+  database:
+    host: ${DB_HOST}
+    port: ${DB_PORT}
+    name: ${DB_NAME}
+    user: ${DB_USER}
+    password: ${DB_PASSWORD}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
