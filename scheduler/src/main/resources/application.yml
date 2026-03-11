@@ -1,0 +1,30 @@
+spring:
+  application:
+    name: scheduler
+
+server:
+  port: ${SERVER_PORT:8081}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+tasks:
+  mode: ${MODE}
+  claim-batch-size: ${CLAIM_BATCH_SIZE}
+  dispatch-timeout-seconds: ${DISPATCH_TIMEOUT_SECONDS}
+  reaper-interval-seconds: ${REAPER_INTERVAL_SECONDS}
+  database:
+    host: ${DB_HOST}
+    port: ${DB_PORT}
+    name: ${DB_NAME}
+    user: ${DB_USER}
+    password: ${DB_PASSWORD}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}

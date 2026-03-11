@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS tasks_placeholder (
+    id BIGSERIAL PRIMARY KEY,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
