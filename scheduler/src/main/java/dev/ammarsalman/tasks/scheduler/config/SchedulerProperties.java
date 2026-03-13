@@ -10,10 +10,10 @@ public class SchedulerProperties {
 
     private final DatabaseProperties database = new DatabaseProperties();
     private final KafkaProperties kafka = new KafkaProperties();
-    private ExecutionMode mode = ExecutionMode.HYBRID_LEASED;
-    private int claimBatchSize = 100;
-    private int dispatchTimeoutSeconds = 60;
-    private int reaperIntervalSeconds = 10;
+    private ExecutionMode mode;
+    private Integer claimBatchSize;
+    private Integer dispatchTimeoutSeconds;
+    private Integer reaperIntervalSeconds;
 
     public DatabaseProperties getDatabase() {
         return database;
@@ -31,27 +31,27 @@ public class SchedulerProperties {
         this.mode = mode;
     }
 
-    public int getClaimBatchSize() {
+    public Integer getClaimBatchSize() {
         return claimBatchSize;
     }
 
-    public void setClaimBatchSize(int claimBatchSize) {
+    public void setClaimBatchSize(Integer claimBatchSize) {
         this.claimBatchSize = claimBatchSize;
     }
 
-    public int getDispatchTimeoutSeconds() {
+    public Integer getDispatchTimeoutSeconds() {
         return dispatchTimeoutSeconds;
     }
 
-    public void setDispatchTimeoutSeconds(int dispatchTimeoutSeconds) {
+    public void setDispatchTimeoutSeconds(Integer dispatchTimeoutSeconds) {
         this.dispatchTimeoutSeconds = dispatchTimeoutSeconds;
     }
 
-    public int getReaperIntervalSeconds() {
+    public Integer getReaperIntervalSeconds() {
         return reaperIntervalSeconds;
     }
 
-    public void setReaperIntervalSeconds(int reaperIntervalSeconds) {
+    public void setReaperIntervalSeconds(Integer reaperIntervalSeconds) {
         this.reaperIntervalSeconds = reaperIntervalSeconds;
     }
 }

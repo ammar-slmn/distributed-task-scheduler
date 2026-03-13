@@ -34,6 +34,7 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
     ports:
       - "127.0.0.1:9092:9092"
     volumes:
@@ -58,6 +59,8 @@ services:
       context: .
       dockerfile: api/Dockerfile
     container_name: dts-api
+    env_file:
+      - .env
     depends_on:
       migrations:
         condition: service_completed_successfully
@@ -69,11 +72,7 @@ services:
       SERVER_PORT: 8080
       DB_HOST: postgres
       DB_PORT: 5432
-      DB_NAME: ${DB_NAME}
-      DB_USER: ${DB_USER}
-      DB_PASSWORD: ${DB_PASSWORD}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-      MODE: ${MODE}
     ports:
       - "127.0.0.1:8080:8080"
 
@@ -82,6 +81,8 @@ services:
       context: .
       dockerfile: scheduler/Dockerfile
     container_name: dts-scheduler
+    env_file:
+      - .env
     depends_on:
       migrations:
         condition: service_completed_successfully
@@ -93,14 +94,7 @@ services:
       SERVER_PORT: 8081
       DB_HOST: postgres
       DB_PORT: 5432
-      DB_NAME: ${DB_NAME}
-      DB_USER: ${DB_USER}
-      DB_PASSWORD: ${DB_PASSWORD}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-      MODE: ${MODE}
-      CLAIM_BATCH_SIZE: ${CLAIM_BATCH_SIZE}
-      DISPATCH_TIMEOUT_SECONDS: ${DISPATCH_TIMEOUT_SECONDS}
-      REAPER_INTERVAL_SECONDS: ${REAPER_INTERVAL_SECONDS}
     ports:
       - "127.0.0.1:8081:8081"
 
@@ -108,6 +102,8 @@ services:
     build:
       context: .
       dockerfile: worker/Dockerfile
+    env_file:
+      - .env
     depends_on:
       migrations:
         condition: service_completed_successfully
@@ -119,14 +115,7 @@ services:
       SERVER_PORT: 8082
       DB_HOST: postgres
       DB_PORT: 5432
-      DB_NAME: ${DB_NAME}
-      DB_USER: ${DB_USER}
-      DB_PASSWORD: ${DB_PASSWORD}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-      MODE: ${MODE}
-      LEASE_DURATION_SECONDS: ${LEASE_DURATION_SECONDS}
-      LEASE_RENEW_SECONDS: ${LEASE_RENEW_SECONDS}
-      MAX_RETRIES_DEFAULT: ${MAX_RETRIES_DEFAULT}
     expose:
       - "8082"
 

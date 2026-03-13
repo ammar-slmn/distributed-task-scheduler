@@ -28,3 +28,8 @@ tasks:
     password: ${DB_PASSWORD}
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+    producer-retries: ${KAFKA_PRODUCER_RETRIES}
+    ready-topic-partitions: ${KAFKA_READY_TOPIC_PARTITIONS}
+    events-topic-partitions: ${KAFKA_EVENTS_TOPIC_PARTITIONS}
+    dlq-topic-partitions: ${KAFKA_DLQ_TOPIC_PARTITIONS}
+    topic-replication-factor: ${KAFKA_TOPIC_REPLICATION_FACTOR}
