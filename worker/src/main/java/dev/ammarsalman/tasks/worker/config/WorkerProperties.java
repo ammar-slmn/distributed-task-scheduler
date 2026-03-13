@@ -10,10 +10,10 @@ public class WorkerProperties {
 
     private final DatabaseProperties database = new DatabaseProperties();
     private final KafkaProperties kafka = new KafkaProperties();
-    private ExecutionMode mode = ExecutionMode.HYBRID_LEASED;
-    private int leaseDurationSeconds = 30;
-    private int leaseRenewSeconds = 10;
-    private int maxRetriesDefault = 5;
+    private ExecutionMode mode;
+    private Integer leaseDurationSeconds;
+    private Integer leaseRenewSeconds;
+    private Integer maxRetriesDefault;
 
     public DatabaseProperties getDatabase() {
         return database;
@@ -31,27 +31,27 @@ public class WorkerProperties {
         this.mode = mode;
     }
 
-    public int getLeaseDurationSeconds() {
+    public Integer getLeaseDurationSeconds() {
         return leaseDurationSeconds;
     }
 
-    public void setLeaseDurationSeconds(int leaseDurationSeconds) {
+    public void setLeaseDurationSeconds(Integer leaseDurationSeconds) {
         this.leaseDurationSeconds = leaseDurationSeconds;
     }
 
-    public int getLeaseRenewSeconds() {
+    public Integer getLeaseRenewSeconds() {
         return leaseRenewSeconds;
     }
 
-    public void setLeaseRenewSeconds(int leaseRenewSeconds) {
+    public void setLeaseRenewSeconds(Integer leaseRenewSeconds) {
         this.leaseRenewSeconds = leaseRenewSeconds;
     }
 
-    public int getMaxRetriesDefault() {
+    public Integer getMaxRetriesDefault() {
         return maxRetriesDefault;
     }
 
-    public void setMaxRetriesDefault(int maxRetriesDefault) {
+    public void setMaxRetriesDefault(Integer maxRetriesDefault) {
         this.maxRetriesDefault = maxRetriesDefault;
     }
 }

@@ -10,7 +10,7 @@ public class ApiProperties {
 
     private final DatabaseProperties database = new DatabaseProperties();
     private final KafkaProperties kafka = new KafkaProperties();
-    private ExecutionMode mode = ExecutionMode.HYBRID_LEASED;
+    private ExecutionMode mode;
 
     public DatabaseProperties getDatabase() {
         return database;
