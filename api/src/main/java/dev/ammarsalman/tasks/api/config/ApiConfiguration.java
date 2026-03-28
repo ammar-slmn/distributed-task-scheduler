@@ -3,7 +3,9 @@ package dev.ammarsalman.tasks.api.config;
 import dev.ammarsalman.tasks.common.config.KafkaProperties;
 import dev.ammarsalman.tasks.common.kafka.KafkaConventions;
 import dev.ammarsalman.tasks.common.kafka.TaskJsonSupport;
+import dev.ammarsalman.tasks.common.message.ReadyTaskMessage;
 import dev.ammarsalman.tasks.common.message.TaskEventMessage;
+import java.time.Clock;
 import java.util.HashMap;
 import java.util.Map;
 import org.apache.kafka.clients.producer.ProducerConfig;
@@ -25,18 +27,37 @@ public class ApiConfiguration {
     }
 
     @Bean
-    public ProducerFactory<String, TaskEventMessage> taskEventProducerFactory(KafkaProperties kafkaProperties) {
-        Map<String, Object> configuration = new HashMap<>();
-        configuration.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, kafkaProperties.getBootstrapServers());
-        configuration.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
-        configuration.put(ProducerConfig.ACKS_CONFIG, KafkaConventions.PRODUCER_ACKS_ALL);
-        configuration.put(ProducerConfig.RETRIES_CONFIG, kafkaProperties.getProducerRetries());
+    public Clock clock() {
+        return Clock.systemUTC();
+    }
 
-        return new DefaultKafkaProducerFactory<>(configuration, new StringSerializer(), TaskJsonSupport.newSerializer());
+    @Bean
+    public ProducerFactory<String, ReadyTaskMessage> readyTaskProducerFactory(KafkaProperties kafkaProperties) {
+        return new DefaultKafkaProducerFactory<>(producerConfiguration(kafkaProperties), new StringSerializer(), TaskJsonSupport.newSerializer());
+    }
+
+    @Bean
+    public ProducerFactory<String, TaskEventMessage> taskEventProducerFactory(KafkaProperties kafkaProperties) {
+        return new DefaultKafkaProducerFactory<>(producerConfiguration(kafkaProperties), new StringSerializer(), TaskJsonSupport.newSerializer());
+    }
+
+    @Bean
+    public KafkaTemplate<String, ReadyTaskMessage> readyTaskKafkaTemplate(
+            ProducerFactory<String, ReadyTaskMessage> readyTaskProducerFactory) {
+        return new KafkaTemplate<>(readyTaskProducerFactory);
     }
 
     @Bean
     public KafkaTemplate<String, TaskEventMessage> taskEventKafkaTemplate(ProducerFactory<String, TaskEventMessage> taskEventProducerFactory) {
         return new KafkaTemplate<>(taskEventProducerFactory);
+    }
+
+    private Map<String, Object> producerConfiguration(KafkaProperties kafkaProperties) {
+        Map<String, Object> configuration = new HashMap<>();
+        configuration.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, kafkaProperties.getBootstrapServers());
+        configuration.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+        configuration.put(ProducerConfig.ACKS_CONFIG, KafkaConventions.PRODUCER_ACKS_ALL);
+        configuration.put(ProducerConfig.RETRIES_CONFIG, kafkaProperties.getProducerRetries());
+        return configuration;
     }
 }

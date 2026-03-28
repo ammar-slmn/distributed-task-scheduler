@@ -26,6 +26,7 @@ management:
 
 tasks:
   mode: ${MODE}
+  max-retries-default: ${MAX_RETRIES_DEFAULT}
   database:
     host: ${DB_HOST}
     port: ${DB_PORT}
