@@ -11,6 +11,7 @@ public class ApiProperties {
     private final DatabaseProperties database = new DatabaseProperties();
     private final KafkaProperties kafka = new KafkaProperties();
     private ExecutionMode mode;
+    private Integer maxRetriesDefault;
 
     public DatabaseProperties getDatabase() {
         return database;
@@ -26,5 +27,13 @@ public class ApiProperties {
 
     public void setMode(ExecutionMode mode) {
         this.mode = mode;
+    }
+
+    public Integer getMaxRetriesDefault() {
+        return maxRetriesDefault;
+    }
+
+    public void setMaxRetriesDefault(Integer maxRetriesDefault) {
+        this.maxRetriesDefault = maxRetriesDefault;
     }
 }

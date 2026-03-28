@@ -1,0 +1,40 @@
+INSERT INTO tasks (
+    status,
+    task_type,
+    payload,
+    attempts,
+    max_retries,
+    requested_scheduled_time,
+    scheduled_time,
+    idempotency_key,
+    correlation_id
+) VALUES (
+    'QUEUED',
+    :task_type,
+    CAST(:payload AS jsonb),
+    0,
+    :max_retries,
+    CAST(:requested_scheduled_time AS timestamptz),
+    COALESCE(CAST(:requested_scheduled_time AS timestamptz), NOW()),
+    :idempotency_key,
+    :correlation_id
+)
+RETURNING
+    id,
+    status,
+    task_type,
+    payload,
+    result,
+    attempts,
+    max_retries,
+    requested_scheduled_time,
+    scheduled_time,
+    dispatched_at,
+    last_error,
+    dead_reason,
+    idempotency_key,
+    correlation_id,
+    created_at,
+    updated_at,
+    started_at,
+    finished_at;
