@@ -7,11 +7,20 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import dev.ammarsalman.tasks.common.DeadReason;
+import dev.ammarsalman.tasks.common.TaskStatus;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.Timestamp;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -23,6 +32,8 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -64,6 +75,9 @@ class TaskRecordRepositoryIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private DataSource dataSource;
 
     @Test
     void insertPersistsTaskAndReturnsStoredRecord() {
@@ -232,6 +246,294 @@ class TaskRecordRepositoryIntegrationTest {
     }
 
     @Test
+    void markDispatchedReturnsEmptyForCancelledTaskWithoutMutatingRow() {
+        StoredTaskRecord storedTask = repository.insert(new NewTaskRecord(
+                "sleep",
+                jsonNode("{" + "\"durationMs\":5000}"),
+                Instant.parse("2026-03-26T10:15:30Z"),
+                "idem-cancelled-dispatch-guard",
+                "corr-cancelled-dispatch-guard",
+                5));
+
+        Optional<TaskCancelDecision> cancelledTask = repository.cancel(storedTask.id());
+        Optional<StoredTaskRecord> markDispatchedResult = repository.markDispatched(storedTask.id());
+        StoredTaskRecord persistedTask = repository.findById(storedTask.id()).orElseThrow();
+
+        assertThat(cancelledTask).isPresent();
+        assertThat(cancelledTask.orElseThrow().outcome()).isEqualTo(TaskCancelOutcome.CANCELLED_NOW);
+        assertThat(markDispatchedResult).isEmpty();
+        assertThat(persistedTask.status()).isEqualTo(TaskStatus.DEAD);
+        assertThat(persistedTask.deadReason()).isEqualTo(DeadReason.CANCELLED);
+        assertThat(persistedTask.dispatchedAt()).isNull();
+    }
+
+    @Test
+    void markDispatchedReturnsEmptyForSucceededTask() {
+        StoredTaskRecord storedTask = repository.insert(new NewTaskRecord(
+                "sleep",
+                jsonNode("{" + "\"durationMs\":5000}"),
+                Instant.parse("2026-03-26T10:15:30Z"),
+                "idem-succeeded-dispatch-guard",
+                "corr-succeeded-dispatch-guard",
+                5));
+
+        jdbcTemplate.update(
+                "UPDATE tasks SET status = 'SUCCEEDED', result = CAST(? AS jsonb), finished_at = ? WHERE id = ?",
+                "{\"success\":true}",
+                timestamp(Instant.parse("2026-03-26T10:20:30Z")),
+                storedTask.id());
+
+        Optional<StoredTaskRecord> markDispatchedResult = repository.markDispatched(storedTask.id());
+
+        assertThat(markDispatchedResult).isEmpty();
+        assertThat(repository.findById(storedTask.id())).isPresent();
+        assertThat(repository.findById(storedTask.id()).orElseThrow().status()).isEqualTo(TaskStatus.SUCCEEDED);
+        assertThat(repository.findById(storedTask.id()).orElseThrow().dispatchedAt()).isNull();
+    }
+
+    @Test
+    void cancelTransitionsQueuedTaskToCancelled() {
+        StoredTaskRecord storedTask = repository.insert(new NewTaskRecord(
+                "sleep",
+                jsonNode("{" + "\"durationMs\":5000}"),
+                Instant.parse("2026-03-26T10:15:30Z"),
+                "idem-cancel-queued",
+                "corr-cancel-queued",
+                5));
+
+        Optional<TaskCancelDecision> cancelledTask = repository.cancel(storedTask.id());
+
+        assertThat(cancelledTask).isPresent();
+        assertThat(cancelledTask.orElseThrow().outcome()).isEqualTo(TaskCancelOutcome.CANCELLED_NOW);
+        assertThat(cancelledTask.orElseThrow().task().status()).isEqualTo(TaskStatus.DEAD);
+        assertThat(cancelledTask.orElseThrow().task().deadReason()).isEqualTo(DeadReason.CANCELLED);
+        assertThat(cancelledTask.orElseThrow().task().finishedAt()).isNotNull();
+        assertThat(cancelledTask.orElseThrow().task().leaseOwner()).isNull();
+        assertThat(cancelledTask.orElseThrow().task().leaseExpiresAt()).isNull();
+        assertThat(cancelledTask.orElseThrow().task().heartbeatAt()).isNull();
+        assertThat(cancelledTask.orElseThrow().task().result()).isNull();
+        assertThat(cancelledTask.orElseThrow().task().dispatchedAt()).isNull();
+        assertThat(cancelledTask.orElseThrow().task().lastError()).isNull();
+    }
+
+    @Test
+    void cancelTransitionsRetryingTaskToCancelledWithoutOverwritingLastError() {
+        StoredTaskRecord storedTask = repository.insert(new NewTaskRecord(
+                "sleep",
+                jsonNode("{" + "\"durationMs\":5000}"),
+                Instant.parse("2026-03-26T10:15:30Z"),
+                "idem-cancel-retrying",
+                "corr-cancel-retrying",
+                5));
+
+        jdbcTemplate.update(
+                "UPDATE tasks SET status = 'RETRYING', attempts = ?, last_error = ? WHERE id = ?",
+                2,
+                "previous failure",
+                storedTask.id());
+
+        Optional<TaskCancelDecision> cancelledTask = repository.cancel(storedTask.id());
+
+        assertThat(cancelledTask).isPresent();
+        assertThat(cancelledTask.orElseThrow().outcome()).isEqualTo(TaskCancelOutcome.CANCELLED_NOW);
+        assertThat(cancelledTask.orElseThrow().task().status()).isEqualTo(TaskStatus.DEAD);
+        assertThat(cancelledTask.orElseThrow().task().deadReason()).isEqualTo(DeadReason.CANCELLED);
+        assertThat(cancelledTask.orElseThrow().task().lastError()).isEqualTo("previous failure");
+    }
+
+    @Test
+    void cancelTransitionsStaleRunningTaskToCancelledAndClearsLeaseFields() {
+        StoredTaskRecord storedTask = repository.insert(new NewTaskRecord(
+                "sleep",
+                jsonNode("{" + "\"durationMs\":5000}"),
+                Instant.parse("2026-03-26T10:15:30Z"),
+                "idem-cancel-stale-running",
+                "corr-cancel-stale-running",
+                5));
+        Instant dispatchedAt = Instant.parse("2026-03-26T10:16:00Z");
+        Instant leaseExpiresAt = Instant.now().minus(30, ChronoUnit.SECONDS);
+        Instant heartbeatAt = Instant.now().minus(45, ChronoUnit.SECONDS);
+        Instant startedAt = Instant.parse("2026-03-26T10:16:30Z");
+
+        jdbcTemplate.update(
+                """
+                UPDATE tasks
+                SET status = 'RUNNING',
+                    result = CAST(? AS jsonb),
+                    dispatched_at = ?,
+                    lease_owner = ?,
+                    lease_expires_at = ?,
+                    heartbeat_at = ?,
+                    last_error = ?,
+                    started_at = ?
+                WHERE id = ?
+                """,
+                "{\"success\":true}",
+                timestamp(dispatchedAt),
+                "worker-1",
+                timestamp(leaseExpiresAt),
+                timestamp(heartbeatAt),
+                "previous failure",
+                timestamp(startedAt),
+                storedTask.id());
+
+        Optional<TaskCancelDecision> cancelledTask = repository.cancel(storedTask.id());
+
+        assertThat(cancelledTask).isPresent();
+        assertThat(cancelledTask.orElseThrow().outcome()).isEqualTo(TaskCancelOutcome.CANCELLED_NOW);
+        assertThat(cancelledTask.orElseThrow().task().status()).isEqualTo(TaskStatus.DEAD);
+        assertThat(cancelledTask.orElseThrow().task().deadReason()).isEqualTo(DeadReason.CANCELLED);
+        assertThat(cancelledTask.orElseThrow().task().result()).isEqualTo(jsonNode("{" + "\"success\":true}"));
+        assertThat(cancelledTask.orElseThrow().task().dispatchedAt()).isEqualTo(dispatchedAt);
+        assertThat(cancelledTask.orElseThrow().task().lastError()).isEqualTo("previous failure");
+        assertThat(cancelledTask.orElseThrow().task().leaseOwner()).isNull();
+        assertThat(cancelledTask.orElseThrow().task().leaseExpiresAt()).isNull();
+        assertThat(cancelledTask.orElseThrow().task().heartbeatAt()).isNull();
+        assertThat(cancelledTask.orElseThrow().task().startedAt()).isEqualTo(startedAt);
+        assertThat(cancelledTask.orElseThrow().task().finishedAt()).isNotNull();
+    }
+
+    @Test
+    void cancelReturnsActiveRunningOutcomeForActiveRunningTask() {
+        StoredTaskRecord storedTask = repository.insert(new NewTaskRecord(
+                "sleep",
+                jsonNode("{" + "\"durationMs\":5000}"),
+                Instant.parse("2026-03-26T10:15:30Z"),
+                "idem-cancel-active-running",
+                "corr-cancel-active-running",
+                5));
+
+        jdbcTemplate.update(
+                "UPDATE tasks SET status = 'RUNNING', lease_owner = ?, lease_expires_at = ?, heartbeat_at = ? WHERE id = ?",
+                "worker-1",
+                timestamp(Instant.now().plus(5, ChronoUnit.MINUTES)),
+                timestamp(Instant.now()),
+                storedTask.id());
+
+        Optional<TaskCancelDecision> cancelledTask = repository.cancel(storedTask.id());
+
+        assertThat(cancelledTask).isPresent();
+        assertThat(cancelledTask.orElseThrow().outcome()).isEqualTo(TaskCancelOutcome.ACTIVE_RUNNING);
+        assertThat(cancelledTask.orElseThrow().task().status()).isEqualTo(TaskStatus.RUNNING);
+    }
+
+    @Test
+    void cancelReturnsAlreadyCancelledOutcomeForAlreadyCancelledTask() {
+        StoredTaskRecord storedTask = repository.insert(new NewTaskRecord(
+                "sleep",
+                jsonNode("{" + "\"durationMs\":5000}"),
+                Instant.parse("2026-03-26T10:15:30Z"),
+                "idem-cancel-already-cancelled",
+                "corr-cancel-already-cancelled",
+                5));
+
+        jdbcTemplate.update(
+                "UPDATE tasks SET status = 'DEAD', dead_reason = 'CANCELLED', finished_at = ? WHERE id = ?",
+                timestamp(Instant.parse("2026-03-26T10:20:30Z")),
+                storedTask.id());
+
+        assertThat(repository.cancel(storedTask.id())).isPresent();
+        assertThat(repository.cancel(storedTask.id()).orElseThrow().outcome()).isEqualTo(TaskCancelOutcome.ALREADY_CANCELLED);
+    }
+
+    @Test
+    void cancelReturnsUnchangedTerminalOutcomeForSucceededTask() {
+        StoredTaskRecord storedTask = repository.insert(new NewTaskRecord(
+                "sleep",
+                jsonNode("{" + "\"durationMs\":5000}"),
+                Instant.parse("2026-03-26T10:15:30Z"),
+                "idem-cancel-succeeded",
+                "corr-cancel-succeeded",
+                5));
+
+        jdbcTemplate.update(
+                "UPDATE tasks SET status = 'SUCCEEDED', result = CAST(? AS jsonb), finished_at = ? WHERE id = ?",
+                "{\"success\":true}",
+                timestamp(Instant.parse("2026-03-26T10:20:30Z")),
+                storedTask.id());
+
+        Optional<TaskCancelDecision> cancelDecision = repository.cancel(storedTask.id());
+
+        assertThat(cancelDecision).isPresent();
+        assertThat(cancelDecision.orElseThrow().outcome()).isEqualTo(TaskCancelOutcome.UNCHANGED_TERMINAL);
+        assertThat(cancelDecision.orElseThrow().task().status()).isEqualTo(TaskStatus.SUCCEEDED);
+    }
+
+    @Test
+    void cancelReturnsEmptyWhenTaskDoesNotExist() {
+        assertThat(repository.cancel(999_999L)).isEmpty();
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void cancelUsesFinalCommittedActiveLeaseStateWhenWaitingOnLockedRow() throws Exception {
+        StoredTaskRecord storedTask = repository.insert(new NewTaskRecord(
+                "sleep",
+                jsonNode("{" + "\"durationMs\":5000}"),
+                Instant.parse("2026-03-26T10:15:30Z"),
+                "idem-cancel-lock-active",
+                "corr-cancel-lock-active",
+                5));
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+
+        try (Connection connection = dataSource.getConnection()) {
+            connection.setAutoCommit(false);
+            updateRunningLease(connection, storedTask.id(), Instant.now().plus(5, ChronoUnit.MINUTES));
+
+            Future<Optional<TaskCancelDecision>> future = executor.submit(() -> repository.cancel(storedTask.id()));
+
+            Thread.sleep(200);
+            assertThat(future.isDone()).isFalse();
+
+            connection.commit();
+
+            Optional<TaskCancelDecision> cancelDecision = future.get(5, TimeUnit.SECONDS);
+            assertThat(cancelDecision).isPresent();
+            assertThat(cancelDecision.orElseThrow().outcome()).isEqualTo(TaskCancelOutcome.ACTIVE_RUNNING);
+            assertThat(cancelDecision.orElseThrow().task().status()).isEqualTo(TaskStatus.RUNNING);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void cancelUsesFinalCommittedStaleLeaseStateWhenWaitingOnLockedRow() throws Exception {
+        StoredTaskRecord storedTask = repository.insert(new NewTaskRecord(
+                "sleep",
+                jsonNode("{" + "\"durationMs\":5000}"),
+                Instant.parse("2026-03-26T10:15:30Z"),
+                "idem-cancel-lock-stale",
+                "corr-cancel-lock-stale",
+                5));
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+
+        try (Connection connection = dataSource.getConnection()) {
+            connection.setAutoCommit(false);
+            updateRunningLease(connection, storedTask.id(), Instant.now().minus(5, ChronoUnit.MINUTES));
+
+            Future<Optional<TaskCancelDecision>> future = executor.submit(() -> repository.cancel(storedTask.id()));
+
+            Thread.sleep(200);
+            assertThat(future.isDone()).isFalse();
+
+            connection.commit();
+
+            Optional<TaskCancelDecision> cancelDecision = future.get(5, TimeUnit.SECONDS);
+            assertThat(cancelDecision).isPresent();
+            assertThat(cancelDecision.orElseThrow().outcome()).isEqualTo(TaskCancelOutcome.CANCELLED_NOW);
+            assertThat(cancelDecision.orElseThrow().task().status()).isEqualTo(TaskStatus.DEAD);
+            assertThat(cancelDecision.orElseThrow().task().deadReason()).isEqualTo(DeadReason.CANCELLED);
+            assertThat(cancelDecision.orElseThrow().task().leaseOwner()).isNull();
+            assertThat(cancelDecision.orElseThrow().task().leaseExpiresAt()).isNull();
+            assertThat(cancelDecision.orElseThrow().task().heartbeatAt()).isNull();
+            assertThat(cancelDecision.orElseThrow().task().updatedAt()).isAfterOrEqualTo(cancelDecision.orElseThrow().task().finishedAt());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void insertRejectsDuplicateIdempotencyKey() {
         repository.insert(new NewTaskRecord(
                 "sleep",
@@ -256,6 +558,21 @@ class TaskRecordRepositoryIntegrationTest {
             return OBJECT_MAPPER.readTree(value);
         } catch (Exception exception) {
             throw new IllegalArgumentException("Failed to parse JSON", exception);
+        }
+    }
+
+    private Timestamp timestamp(Instant instant) {
+        return Timestamp.from(instant);
+    }
+
+    private void updateRunningLease(Connection connection, long taskId, Instant leaseExpiresAt) throws Exception {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "UPDATE tasks SET status = 'RUNNING', lease_owner = ?, lease_expires_at = ?, heartbeat_at = ? WHERE id = ?")) {
+            statement.setString(1, "worker-1");
+            statement.setTimestamp(2, timestamp(leaseExpiresAt));
+            statement.setTimestamp(3, timestamp(leaseExpiresAt.minus(30, ChronoUnit.SECONDS)));
+            statement.setLong(4, taskId);
+            statement.executeUpdate();
         }
     }
 

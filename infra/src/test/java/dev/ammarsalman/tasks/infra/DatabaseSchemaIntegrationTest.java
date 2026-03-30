@@ -130,6 +130,18 @@ class DatabaseSchemaIntegrationTest {
     }
 
     @Test
+    void updatedAtTriggerUsesClockTimestampAfterAllMigrations() throws SQLException {
+        try (Connection conn = postgres.createConnection("")) {
+            ResultSet functionDefinition = conn.createStatement().executeQuery(
+                    "SELECT pg_get_functiondef('update_updated_at_column'::regproc) AS definition");
+
+            assertTrue(functionDefinition.next());
+            assertTrue(functionDefinition.getString("definition").contains("clock_timestamp()"),
+                    "updated_at trigger should use clock_timestamp() after all migrations");
+        }
+    }
+
+    @Test
     void requiredIndexesExist() throws SQLException {
         try (Connection conn = postgres.createConnection("")) {
             DatabaseMetaData meta = conn.getMetaData();
