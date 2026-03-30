@@ -132,7 +132,7 @@ public class ApiTaskCommandService implements TaskCommandService {
     }
 
     private int defaultMaxRetries() {
-        return apiProperties.getMaxRetriesDefault() == null ? 5 : apiProperties.getMaxRetriesDefault();
+        return apiProperties.getMaxRetriesDefault();
     }
 
     private TaskEventMessage submittedEvent(StoredTaskRecord storedTask) {

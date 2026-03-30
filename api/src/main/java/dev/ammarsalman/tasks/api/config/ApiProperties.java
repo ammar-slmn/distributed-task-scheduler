@@ -3,14 +3,23 @@ package dev.ammarsalman.tasks.api.config;
 import dev.ammarsalman.tasks.common.ExecutionMode;
 import dev.ammarsalman.tasks.common.config.DatabaseProperties;
 import dev.ammarsalman.tasks.common.config.KafkaProperties;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.validation.annotation.Validated;
 
+@Validated
 @ConfigurationProperties(prefix = "tasks")
 public class ApiProperties {
 
     private final DatabaseProperties database = new DatabaseProperties();
     private final KafkaProperties kafka = new KafkaProperties();
+
+    @NotNull
     private ExecutionMode mode;
+
+    @NotNull
+    @PositiveOrZero
     private Integer maxRetriesDefault;
 
     public DatabaseProperties getDatabase() {
