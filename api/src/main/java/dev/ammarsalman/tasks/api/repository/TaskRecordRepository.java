@@ -25,6 +25,7 @@ public class TaskRecordRepository {
     private static final String FIND_TASK_BY_IDEMPOTENCY_KEY_SQL = loadSql("db/queries/api/task_lookup_by_idempotency_key.sql");
     private static final String IS_TASK_DUE_NOW_SQL = loadSql("db/queries/api/task_is_due_now.sql");
     private static final String MARK_DISPATCHED_SQL = loadSql("db/queries/api/task_mark_dispatched.sql");
+    private static final String CANCEL_TASK_SQL = loadSql("db/queries/api/task_cancel.sql");
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
@@ -83,6 +84,18 @@ public class TaskRecordRepository {
                 .addValue("id", taskId);
 
         return jdbcTemplate.query(MARK_DISPATCHED_SQL, parameters, taskRecordRowMapper).stream()
+                .findFirst();
+    }
+
+    @Transactional
+    public Optional<TaskCancelDecision> cancel(long taskId) {
+        MapSqlParameterSource parameters = new MapSqlParameterSource()
+                .addValue("id", taskId);
+
+        return jdbcTemplate.query(CANCEL_TASK_SQL, parameters, (resultSet, rowNum) -> new TaskCancelDecision(
+                        TaskCancelOutcome.valueOf(resultSet.getString("cancel_outcome")),
+                        taskRecordRowMapper.mapRow(resultSet, rowNum)))
+                .stream()
                 .findFirst();
     }
 

@@ -10,21 +10,24 @@ import dev.ammarsalman.tasks.api.kafka.ApiReadyTaskPublisher;
 import dev.ammarsalman.tasks.api.kafka.ApiTaskEventPublisher;
 import dev.ammarsalman.tasks.api.repository.NewTaskRecord;
 import dev.ammarsalman.tasks.api.repository.StoredTaskRecord;
+import dev.ammarsalman.tasks.api.repository.TaskCancelDecision;
+import dev.ammarsalman.tasks.api.repository.TaskCancelOutcome;
 import dev.ammarsalman.tasks.api.repository.TaskRecordRepository;
+import dev.ammarsalman.tasks.common.DeadReason;
 import dev.ammarsalman.tasks.common.EventType;
+import dev.ammarsalman.tasks.common.TaskStatus;
 import dev.ammarsalman.tasks.common.message.ReadyTaskMessage;
 import dev.ammarsalman.tasks.common.message.TaskEventMessage;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class ApiTaskCommandService implements TaskCommandService {
@@ -40,6 +43,7 @@ public class ApiTaskCommandService implements TaskCommandService {
     private final Clock clock;
     private final Counter taskSubmittedPublishFailureCounter;
     private final Counter readyTaskPublishFailureCounter;
+    private final Counter taskCancelledPublishFailureCounter;
 
     public ApiTaskCommandService(
             TaskRecordRepository taskRecordRepository,
@@ -59,6 +63,7 @@ public class ApiTaskCommandService implements TaskCommandService {
         this.clock = clock;
         this.taskSubmittedPublishFailureCounter = meterRegistry.counter("tasks.api.publish.failure", "type", "task_submitted");
         this.readyTaskPublishFailureCounter = meterRegistry.counter("tasks.api.publish.failure", "type", "ready_task");
+        this.taskCancelledPublishFailureCounter = meterRegistry.counter("tasks.api.publish.failure", "type", "task_cancelled");
     }
 
     @Override
@@ -105,14 +110,45 @@ public class ApiTaskCommandService implements TaskCommandService {
         }
 
         StoredTaskRecord dispatchedTask = taskRecordRepository.markDispatched(storedTask.id())
-                .orElseThrow(() -> new IllegalStateException("Ready publish succeeded but dispatched_at update failed for task %d".formatted(storedTask.id())));
+                .orElseGet(() -> resolvePostReadyPublishState(storedTask.id()));
 
         return createdResult(dispatchedTask);
     }
 
+    private StoredTaskRecord resolvePostReadyPublishState(long taskId) {
+        StoredTaskRecord currentTask = taskRecordRepository.findById(taskId)
+                .orElseThrow(() -> new IllegalStateException("Ready publish succeeded but task %d could not be reloaded".formatted(taskId)));
+
+        if (currentTask.status() == TaskStatus.DEAD && currentTask.deadReason() == DeadReason.CANCELLED) {
+            return currentTask;
+        }
+
+        throw new IllegalStateException("Ready publish succeeded but dispatched_at update failed for task %d".formatted(taskId));
+    }
+
     @Override
     public TaskView cancel(long taskId) {
-        throw new ResponseStatusException(HttpStatus.NOT_IMPLEMENTED, "DELETE /tasks/{id} is not implemented in PR 3");
+        TaskCancelDecision cancelDecision = taskRecordRepository.cancel(taskId)
+                .orElseThrow(() -> new TaskNotFoundException("Task %d was not found".formatted(taskId)));
+
+        if (cancelDecision.outcome() == TaskCancelOutcome.ACTIVE_RUNNING) {
+            throw new TaskConflictException("Task is actively running");
+        }
+
+        if (cancelDecision.outcome() == TaskCancelOutcome.CANCELLED_NOW) {
+            publishCancelledEvent(cancelDecision.task());
+        }
+
+        return taskViewMapper.toTaskView(cancelDecision.task());
+    }
+
+    private void publishCancelledEvent(StoredTaskRecord cancelledTask) {
+        try {
+            taskEventPublisher.publish(cancelledEvent(cancelledTask));
+        } catch (RuntimeException exception) {
+            taskCancelledPublishFailureCounter.increment();
+            LOGGER.warn("Task cancelled event publish failed for task {}", cancelledTask.id(), exception);
+        }
     }
 
     private TaskSubmissionResult handleDuplicateIdempotency(SubmitTaskRequest request, DuplicateKeyException exception) {
@@ -142,7 +178,31 @@ public class ApiTaskCommandService implements TaskCommandService {
     }
 
     private boolean scheduledTimeMatches(SubmitTaskRequest request, StoredTaskRecord existingTask) {
-        return Objects.equals(request.scheduledTime(), existingTask.requestedScheduledTime());
+        return Objects.equals(
+                normalizeScheduledTime(request.scheduledTime()),
+                normalizeScheduledTime(existingTask.requestedScheduledTime()));
+    }
+
+    private Instant normalizeScheduledTime(Instant scheduledTime) {
+        if (scheduledTime == null) {
+            return null;
+        }
+
+        long micros = scheduledTime.getNano() / 1_000L;
+        long nanosRemainder = scheduledTime.getNano() % 1_000L;
+
+        long roundedMicros = micros;
+        if (nanosRemainder > 500L || (nanosRemainder == 500L && (micros & 1L) == 1L)) {
+            roundedMicros += 1L;
+        }
+        long epochSecond = scheduledTime.getEpochSecond();
+
+        if (roundedMicros == 1_000_000L) {
+            epochSecond += 1;
+            roundedMicros = 0;
+        }
+
+        return Instant.ofEpochSecond(epochSecond, roundedMicros * 1_000L);
     }
 
     private int defaultMaxRetries() {
@@ -153,6 +213,18 @@ public class ApiTaskCommandService implements TaskCommandService {
         return new TaskEventMessage(
                 UUID.randomUUID().toString(),
                 EventType.TASK_SUBMITTED,
+                storedTask.id(),
+                storedTask.status(),
+                storedTask.attempts(),
+                storedTask.correlationId(),
+                EVENT_SOURCE,
+                clock.instant());
+    }
+
+    private TaskEventMessage cancelledEvent(StoredTaskRecord storedTask) {
+        return new TaskEventMessage(
+                UUID.randomUUID().toString(),
+                EventType.TASK_CANCELLED,
                 storedTask.id(),
                 storedTask.status(),
                 storedTask.attempts(),

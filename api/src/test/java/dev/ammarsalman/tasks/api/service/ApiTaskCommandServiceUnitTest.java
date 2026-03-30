@@ -17,7 +17,10 @@ import dev.ammarsalman.tasks.api.dto.TaskSubmissionOutcome;
 import dev.ammarsalman.tasks.api.kafka.ApiReadyTaskPublisher;
 import dev.ammarsalman.tasks.api.kafka.ApiTaskEventPublisher;
 import dev.ammarsalman.tasks.api.repository.StoredTaskRecord;
+import dev.ammarsalman.tasks.api.repository.TaskCancelDecision;
+import dev.ammarsalman.tasks.api.repository.TaskCancelOutcome;
 import dev.ammarsalman.tasks.api.repository.TaskRecordRepository;
+import dev.ammarsalman.tasks.common.DeadReason;
 import dev.ammarsalman.tasks.common.EventType;
 import dev.ammarsalman.tasks.common.TaskStatus;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -53,6 +56,7 @@ class ApiTaskCommandServiceUnitTest {
                 "idem-123");
         StoredTaskRecord existingTask = storedTask(
                 42L,
+                TaskStatus.QUEUED,
                 Instant.parse("2026-03-26T10:15:30Z"),
                 Instant.parse("2026-03-26T10:15:30Z"),
                 null,
@@ -66,6 +70,84 @@ class ApiTaskCommandServiceUnitTest {
 
         assertThat(result.outcome()).isEqualTo(TaskSubmissionOutcome.IDEMPOTENT_REPLAY);
         assertThat(result.task().correlationId()).isEqualTo("corr-existing");
+        verify(eventPublisher, never()).publish(any());
+        verify(readyPublisher, never()).publish(any());
+    }
+
+    @Test
+    void submitReturnsIdempotentReplayWhenScheduledTimeOnlyDiffersBelowMicrosecondPrecision() throws Exception {
+        TaskRecordRepository repository = mock(TaskRecordRepository.class);
+        ApiTaskEventPublisher eventPublisher = mock(ApiTaskEventPublisher.class);
+        ApiReadyTaskPublisher readyPublisher = mock(ApiReadyTaskPublisher.class);
+        ApiTaskCommandService service = new ApiTaskCommandService(
+                repository,
+                eventPublisher,
+                readyPublisher,
+                new TaskViewMapper(),
+                apiProperties(),
+                clock,
+                new SimpleMeterRegistry());
+        Instant replayScheduledTime = Instant.parse("2026-03-26T10:15:30.123456789Z");
+        SubmitTaskRequest request = new SubmitTaskRequest(
+                "sleep",
+                objectMapper.readTree("{\"durationMs\":5000}"),
+                replayScheduledTime,
+                "idem-123");
+        StoredTaskRecord existingTask = storedTask(
+                42L,
+                TaskStatus.QUEUED,
+                Instant.parse("2026-03-26T10:15:30.123457Z"),
+                Instant.parse("2026-03-26T10:15:30.123457Z"),
+                null,
+                "idem-123",
+                "corr-existing");
+
+        when(repository.insert(any())).thenThrow(new DuplicateKeyException("duplicate"));
+        when(repository.findByIdempotencyKey("idem-123")).thenReturn(Optional.of(existingTask));
+
+        var result = service.submit(request, "corr-new");
+
+        assertThat(result.outcome()).isEqualTo(TaskSubmissionOutcome.IDEMPOTENT_REPLAY);
+        assertThat(result.task().id()).isEqualTo(42L);
+        verify(eventPublisher, never()).publish(any());
+        verify(readyPublisher, never()).publish(any());
+    }
+
+    @Test
+    void submitReturnsIdempotentReplayWhenScheduledTimeIsExactlyHalfMicrosecondAndStoredUsingTieToEven() throws Exception {
+        TaskRecordRepository repository = mock(TaskRecordRepository.class);
+        ApiTaskEventPublisher eventPublisher = mock(ApiTaskEventPublisher.class);
+        ApiReadyTaskPublisher readyPublisher = mock(ApiReadyTaskPublisher.class);
+        ApiTaskCommandService service = new ApiTaskCommandService(
+                repository,
+                eventPublisher,
+                readyPublisher,
+                new TaskViewMapper(),
+                apiProperties(),
+                clock,
+                new SimpleMeterRegistry());
+        Instant replayScheduledTime = Instant.parse("2026-03-26T10:15:30.123456500Z");
+        SubmitTaskRequest request = new SubmitTaskRequest(
+                "sleep",
+                objectMapper.readTree("{\"durationMs\":5000}"),
+                replayScheduledTime,
+                "idem-123");
+        StoredTaskRecord existingTask = storedTask(
+                42L,
+                TaskStatus.QUEUED,
+                Instant.parse("2026-03-26T10:15:30.123456Z"),
+                Instant.parse("2026-03-26T10:15:30.123456Z"),
+                null,
+                "idem-123",
+                "corr-existing");
+
+        when(repository.insert(any())).thenThrow(new DuplicateKeyException("duplicate"));
+        when(repository.findByIdempotencyKey("idem-123")).thenReturn(Optional.of(existingTask));
+
+        var result = service.submit(request, "corr-new");
+
+        assertThat(result.outcome()).isEqualTo(TaskSubmissionOutcome.IDEMPOTENT_REPLAY);
+        assertThat(result.task().id()).isEqualTo(42L);
         verify(eventPublisher, never()).publish(any());
         verify(readyPublisher, never()).publish(any());
     }
@@ -91,6 +173,7 @@ class ApiTaskCommandServiceUnitTest {
         when(repository.findByIdempotencyKey("idem-123"))
                 .thenReturn(Optional.of(storedTask(
                         42L,
+                        TaskStatus.QUEUED,
                         Instant.parse("2026-03-26T10:15:30Z"),
                         Instant.parse("2026-03-26T10:15:30Z"),
                         null,
@@ -123,6 +206,7 @@ class ApiTaskCommandServiceUnitTest {
         when(repository.insert(any())).thenThrow(new DuplicateKeyException("duplicate"));
         when(repository.findByIdempotencyKey("idem-123")).thenReturn(Optional.of(storedTask(
                 42L,
+                TaskStatus.QUEUED,
                 Instant.parse("2026-03-26T12:15:30Z"),
                 Instant.parse("2026-03-26T12:15:30Z"),
                 null,
@@ -154,6 +238,7 @@ class ApiTaskCommandServiceUnitTest {
         when(repository.insert(any())).thenThrow(new DuplicateKeyException("duplicate"));
         when(repository.findByIdempotencyKey("idem-123")).thenReturn(Optional.of(storedTask(
                 42L,
+                TaskStatus.QUEUED,
                 null,
                 explicitReplayTimestamp,
                 null,
@@ -177,7 +262,7 @@ class ApiTaskCommandServiceUnitTest {
                 apiProperties(),
                 clock,
                 new SimpleMeterRegistry());
-        StoredTaskRecord createdTask = storedTask(42L, null, Instant.parse("2026-03-26T10:15:30Z"), null, "idem-123", "corr-existing");
+        StoredTaskRecord createdTask = storedTask(42L, TaskStatus.QUEUED, null, Instant.parse("2026-03-26T10:15:30Z"), null, "idem-123", "corr-existing");
 
         when(repository.insert(any())).thenReturn(createdTask);
         org.mockito.Mockito.doThrow(new IllegalStateException("event failed"))
@@ -206,8 +291,8 @@ class ApiTaskCommandServiceUnitTest {
                 apiProperties(),
                 clock,
                 new SimpleMeterRegistry());
-        StoredTaskRecord createdTask = storedTask(42L, null, Instant.parse("2026-03-26T10:15:30Z"), null, "idem-123", "corr-existing");
-        StoredTaskRecord dispatchedTask = storedTask(42L, null, Instant.parse("2026-03-26T10:15:30Z"), Instant.parse("2026-03-26T10:15:30Z"), "idem-123", "corr-existing");
+        StoredTaskRecord createdTask = storedTask(42L, TaskStatus.QUEUED, null, Instant.parse("2026-03-26T10:15:30Z"), null, "idem-123", "corr-existing");
+        StoredTaskRecord dispatchedTask = storedTask(42L, TaskStatus.QUEUED, null, Instant.parse("2026-03-26T10:15:30Z"), Instant.parse("2026-03-26T10:15:30Z"), "idem-123", "corr-existing");
 
         when(repository.insert(any())).thenReturn(createdTask);
         when(repository.isDueNow(42L)).thenReturn(true);
@@ -236,9 +321,10 @@ class ApiTaskCommandServiceUnitTest {
                 clock,
                 new SimpleMeterRegistry());
 
-        when(repository.insert(any())).thenReturn(storedTask(42L, null, Instant.parse("2026-03-26T10:15:30Z"), null, "idem-123", "corr-existing"));
+        when(repository.insert(any())).thenReturn(storedTask(42L, TaskStatus.QUEUED, null, Instant.parse("2026-03-26T10:15:30Z"), null, "idem-123", "corr-existing"));
         when(repository.isDueNow(42L)).thenReturn(true);
         when(repository.markDispatched(42L)).thenReturn(Optional.empty());
+        when(repository.findById(42L)).thenReturn(Optional.of(storedTask(42L, TaskStatus.QUEUED, null, Instant.parse("2026-03-26T10:15:30Z"), null, "idem-123", "corr-existing")));
 
         assertThatThrownBy(() -> service.submit(new SubmitTaskRequest(
                         "sleep",
@@ -248,6 +334,53 @@ class ApiTaskCommandServiceUnitTest {
                 "corr-existing"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("dispatched_at update failed");
+    }
+
+    @Test
+    void submitReturnsCancelledRepresentationWhenTaskIsCancelledAfterReadyPublishBeforeDispatchMark() throws Exception {
+        TaskRecordRepository repository = mock(TaskRecordRepository.class);
+        ApiTaskEventPublisher eventPublisher = mock(ApiTaskEventPublisher.class);
+        ApiReadyTaskPublisher readyPublisher = mock(ApiReadyTaskPublisher.class);
+        ApiTaskCommandService service = new ApiTaskCommandService(
+                repository,
+                eventPublisher,
+                readyPublisher,
+                new TaskViewMapper(),
+                apiProperties(),
+                clock,
+                new SimpleMeterRegistry());
+        StoredTaskRecord createdTask = storedTask(42L, TaskStatus.QUEUED, null, Instant.parse("2026-03-26T10:15:30Z"), null, "idem-123", "corr-existing");
+        StoredTaskRecord cancelledTask = storedTask(
+                42L,
+                TaskStatus.DEAD,
+                null,
+                Instant.parse("2026-03-26T10:15:30Z"),
+                null,
+                "idem-123",
+                "corr-existing",
+                DeadReason.CANCELLED,
+                null,
+                null,
+                Instant.parse("2026-03-26T10:16:30Z"));
+
+        when(repository.insert(any())).thenReturn(createdTask);
+        when(repository.isDueNow(42L)).thenReturn(true);
+        when(repository.markDispatched(42L)).thenReturn(Optional.empty());
+        when(repository.findById(42L)).thenReturn(Optional.of(cancelledTask));
+
+        var result = service.submit(new SubmitTaskRequest(
+                        "sleep",
+                        objectMapper.readTree("{\"durationMs\":5000}"),
+                        null,
+                        "idem-123"),
+                "corr-existing");
+
+        assertThat(result.outcome()).isEqualTo(TaskSubmissionOutcome.CREATED);
+        assertThat(result.task().status()).isEqualTo(TaskStatus.DEAD);
+        assertThat(result.task().deadReason()).isEqualTo(DeadReason.CANCELLED);
+        assertThat(result.task().dispatchedAt()).isNull();
+        verify(eventPublisher).publish(argThat(message -> message.eventType() == EventType.TASK_SUBMITTED));
+        verify(readyPublisher).publish(any());
     }
 
     @Test
@@ -264,8 +397,8 @@ class ApiTaskCommandServiceUnitTest {
                 clock,
                 new SimpleMeterRegistry());
         Instant scheduledTime = Instant.parse("2026-03-26T10:15:30.500Z");
-        StoredTaskRecord createdTask = storedTask(42L, scheduledTime, scheduledTime, null, "idem-123", "corr-existing");
-        StoredTaskRecord dispatchedTask = storedTask(42L, scheduledTime, scheduledTime, Instant.parse("2026-03-26T10:15:30Z"), "idem-123", "corr-existing");
+        StoredTaskRecord createdTask = storedTask(42L, TaskStatus.QUEUED, scheduledTime, scheduledTime, null, "idem-123", "corr-existing");
+        StoredTaskRecord dispatchedTask = storedTask(42L, TaskStatus.QUEUED, scheduledTime, scheduledTime, Instant.parse("2026-03-26T10:15:30Z"), "idem-123", "corr-existing");
 
         when(repository.insert(any())).thenReturn(createdTask);
         when(repository.isDueNow(42L)).thenReturn(true);
@@ -281,6 +414,182 @@ class ApiTaskCommandServiceUnitTest {
         verify(readyPublisher).publish(any());
     }
 
+    @Test
+    void cancelPublishesCancelledEventForFreshCancellation() throws Exception {
+        TaskRecordRepository repository = mock(TaskRecordRepository.class);
+        ApiTaskEventPublisher eventPublisher = mock(ApiTaskEventPublisher.class);
+        ApiTaskCommandService service = new ApiTaskCommandService(
+                repository,
+                eventPublisher,
+                mock(ApiReadyTaskPublisher.class),
+                new TaskViewMapper(),
+                apiProperties(),
+                clock,
+                new SimpleMeterRegistry());
+        StoredTaskRecord cancelledTask = storedTask(
+                42L,
+                TaskStatus.DEAD,
+                null,
+                Instant.parse("2026-03-26T10:15:30Z"),
+                null,
+                "idem-123",
+                "corr-existing",
+                DeadReason.CANCELLED,
+                null,
+                null,
+                Instant.parse("2026-03-26T10:16:30Z"));
+
+        when(repository.cancel(42L)).thenReturn(Optional.of(new TaskCancelDecision(TaskCancelOutcome.CANCELLED_NOW, cancelledTask)));
+
+        assertThat(service.cancel(42L).deadReason()).isEqualTo(DeadReason.CANCELLED);
+        verify(eventPublisher).publish(argThat(message -> message.eventType() == EventType.TASK_CANCELLED));
+    }
+
+    @Test
+    void cancelKeepsPersistedTaskWhenCancelledEventPublishFails() throws Exception {
+        TaskRecordRepository repository = mock(TaskRecordRepository.class);
+        ApiTaskEventPublisher eventPublisher = mock(ApiTaskEventPublisher.class);
+        ApiTaskCommandService service = new ApiTaskCommandService(
+                repository,
+                eventPublisher,
+                mock(ApiReadyTaskPublisher.class),
+                new TaskViewMapper(),
+                apiProperties(),
+                clock,
+                new SimpleMeterRegistry());
+        StoredTaskRecord cancelledTask = storedTask(
+                42L,
+                TaskStatus.DEAD,
+                null,
+                Instant.parse("2026-03-26T10:15:30Z"),
+                null,
+                "idem-123",
+                "corr-existing",
+                DeadReason.CANCELLED,
+                null,
+                null,
+                Instant.parse("2026-03-26T10:16:30Z"));
+
+        when(repository.cancel(42L)).thenReturn(Optional.of(new TaskCancelDecision(TaskCancelOutcome.CANCELLED_NOW, cancelledTask)));
+        org.mockito.Mockito.doThrow(new IllegalStateException("event failed"))
+                .when(eventPublisher)
+                .publish(any());
+
+        assertThat(service.cancel(42L).deadReason()).isEqualTo(DeadReason.CANCELLED);
+    }
+
+    @Test
+    void cancelThrowsConflictForActiveRunningTask() throws Exception {
+        TaskRecordRepository repository = mock(TaskRecordRepository.class);
+        ApiTaskCommandService service = new ApiTaskCommandService(
+                repository,
+                mock(ApiTaskEventPublisher.class),
+                mock(ApiReadyTaskPublisher.class),
+                new TaskViewMapper(),
+                apiProperties(),
+                clock,
+                new SimpleMeterRegistry());
+        StoredTaskRecord activeRunningTask = storedTask(
+                42L,
+                TaskStatus.RUNNING,
+                null,
+                Instant.parse("2026-03-26T10:15:30Z"),
+                null,
+                "idem-123",
+                "corr-existing",
+                null,
+                Instant.parse("2026-03-26T10:20:30Z"),
+                null,
+                null);
+
+        when(repository.cancel(42L)).thenReturn(Optional.of(new TaskCancelDecision(TaskCancelOutcome.ACTIVE_RUNNING, activeRunningTask)));
+
+        assertThatThrownBy(() -> service.cancel(42L))
+                .isInstanceOf(TaskConflictException.class)
+                .hasMessageContaining("actively running");
+    }
+
+    @Test
+    void cancelReturnsExistingRepresentationForRepeatedCancellationWithoutPublishing() throws Exception {
+        TaskRecordRepository repository = mock(TaskRecordRepository.class);
+        ApiTaskEventPublisher eventPublisher = mock(ApiTaskEventPublisher.class);
+        ApiTaskCommandService service = new ApiTaskCommandService(
+                repository,
+                eventPublisher,
+                mock(ApiReadyTaskPublisher.class),
+                new TaskViewMapper(),
+                apiProperties(),
+                clock,
+                new SimpleMeterRegistry());
+        StoredTaskRecord existingCancelledTask = storedTask(
+                42L,
+                TaskStatus.DEAD,
+                null,
+                Instant.parse("2026-03-26T10:15:30Z"),
+                null,
+                "idem-123",
+                "corr-existing",
+                DeadReason.CANCELLED,
+                null,
+                null,
+                Instant.parse("2026-03-26T10:16:30Z"));
+
+        when(repository.cancel(42L)).thenReturn(Optional.of(new TaskCancelDecision(TaskCancelOutcome.ALREADY_CANCELLED, existingCancelledTask)));
+
+        assertThat(service.cancel(42L).deadReason()).isEqualTo(DeadReason.CANCELLED);
+        verify(eventPublisher, never()).publish(any());
+    }
+
+    @Test
+    void cancelReturnsExistingRepresentationForTerminalNonCancelledTaskWithoutPublishing() throws Exception {
+        TaskRecordRepository repository = mock(TaskRecordRepository.class);
+        ApiTaskEventPublisher eventPublisher = mock(ApiTaskEventPublisher.class);
+        ApiTaskCommandService service = new ApiTaskCommandService(
+                repository,
+                eventPublisher,
+                mock(ApiReadyTaskPublisher.class),
+                new TaskViewMapper(),
+                apiProperties(),
+                clock,
+                new SimpleMeterRegistry());
+        StoredTaskRecord succeededTask = storedTask(
+                42L,
+                TaskStatus.SUCCEEDED,
+                null,
+                Instant.parse("2026-03-26T10:15:30Z"),
+                null,
+                "idem-123",
+                "corr-existing",
+                null,
+                null,
+                "{\"success\":true}",
+                Instant.parse("2026-03-26T10:16:30Z"));
+
+        when(repository.cancel(42L)).thenReturn(Optional.of(new TaskCancelDecision(TaskCancelOutcome.UNCHANGED_TERMINAL, succeededTask)));
+
+        assertThat(service.cancel(42L).status()).isEqualTo(TaskStatus.SUCCEEDED);
+        verify(eventPublisher, never()).publish(any());
+    }
+
+    @Test
+    void cancelThrowsNotFoundWhenTaskDoesNotExist() {
+        TaskRecordRepository repository = mock(TaskRecordRepository.class);
+        ApiTaskCommandService service = new ApiTaskCommandService(
+                repository,
+                mock(ApiTaskEventPublisher.class),
+                mock(ApiReadyTaskPublisher.class),
+                new TaskViewMapper(),
+                apiProperties(),
+                clock,
+                new SimpleMeterRegistry());
+
+        when(repository.cancel(42L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.cancel(42L))
+                .isInstanceOf(TaskNotFoundException.class)
+                .hasMessageContaining("42");
+    }
+
     private ApiProperties apiProperties() {
         ApiProperties apiProperties = new ApiProperties();
         apiProperties.setMaxRetriesDefault(5);
@@ -289,6 +598,7 @@ class ApiTaskCommandServiceUnitTest {
 
     private StoredTaskRecord storedTask(
             long id,
+            TaskStatus status,
             Instant requestedScheduledTime,
             Instant scheduledTime,
             Instant dispatchedAt,
@@ -296,17 +606,50 @@ class ApiTaskCommandServiceUnitTest {
             String correlationId) throws Exception {
         return storedTask(
                 id,
+                status,
+                requestedScheduledTime,
+                scheduledTime,
+                dispatchedAt,
+                idempotencyKey,
+                correlationId,
+                null,
+                null,
+                null,
+                null);
+    }
+
+    private StoredTaskRecord storedTask(
+            long id,
+            TaskStatus status,
+            Instant requestedScheduledTime,
+            Instant scheduledTime,
+            Instant dispatchedAt,
+            String idempotencyKey,
+            String correlationId,
+            DeadReason deadReason,
+            Instant leaseExpiresAt,
+            String result,
+            Instant finishedAt) throws Exception {
+        return storedTask(
+                id,
+                status,
                 requestedScheduledTime,
                 scheduledTime,
                 dispatchedAt,
                 idempotencyKey,
                 correlationId,
                 "sleep",
-                "{\"durationMs\":5000}");
+                "{\"durationMs\":5000}",
+                deadReason,
+                leaseExpiresAt,
+                null,
+                result,
+                finishedAt);
     }
 
     private StoredTaskRecord storedTask(
             long id,
+            TaskStatus status,
             Instant requestedScheduledTime,
             Instant scheduledTime,
             Instant dispatchedAt,
@@ -314,26 +657,61 @@ class ApiTaskCommandServiceUnitTest {
             String correlationId,
             String taskType,
             String payload) throws Exception {
+        return storedTask(
+                id,
+                status,
+                requestedScheduledTime,
+                scheduledTime,
+                dispatchedAt,
+                idempotencyKey,
+                correlationId,
+                taskType,
+                payload,
+                null,
+                null,
+                null,
+                null,
+                null);
+    }
+
+    private StoredTaskRecord storedTask(
+            long id,
+            TaskStatus status,
+            Instant requestedScheduledTime,
+            Instant scheduledTime,
+            Instant dispatchedAt,
+            String idempotencyKey,
+            String correlationId,
+            String taskType,
+            String payload,
+            DeadReason deadReason,
+            Instant leaseExpiresAt,
+            String lastError,
+            String result,
+            Instant finishedAt) throws Exception {
         Instant createdAt = Instant.parse("2026-03-26T10:15:30Z");
         return new StoredTaskRecord(
                 id,
-                TaskStatus.QUEUED,
+                status,
                 taskType,
                 objectMapper.readTree(payload),
-                null,
+                result == null ? null : objectMapper.readTree(result),
                 0,
                 5,
                 requestedScheduledTime,
                 scheduledTime,
                 dispatchedAt,
-                null,
-                null,
+                leaseExpiresAt == null ? null : "worker-1",
+                leaseExpiresAt,
+                leaseExpiresAt == null ? null : leaseExpiresAt.minusSeconds(5),
+                lastError,
+                deadReason,
                 idempotencyKey,
                 correlationId,
                 createdAt,
                 createdAt,
                 null,
-                null);
+                finishedAt);
     }
 
 }

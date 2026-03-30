@@ -172,6 +172,15 @@ class TaskControllerUnitTest {
     }
 
     @Test
+    void cancelTaskMapsNotFound() throws Exception {
+        when(taskCommandService.cancel(42L)).thenThrow(new TaskNotFoundException("Task not found"));
+
+        mockMvc.perform(delete("/tasks/42"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("TASK_NOT_FOUND"));
+    }
+
+    @Test
     void cancelTaskReturnsExistingRepresentation() throws Exception {
         TaskView taskView = sampleTask(42L, "corr-cancel");
         when(taskCommandService.cancel(42L)).thenReturn(taskView);
