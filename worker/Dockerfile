@@ -6,6 +6,7 @@ WORKDIR /workspace
 # Copy only pom files first for dependency resolution
 COPY pom.xml pom.xml
 COPY common/pom.xml common/pom.xml
+COPY test-support/pom.xml test-support/pom.xml
 COPY infra/pom.xml infra/pom.xml
 COPY api/pom.xml api/pom.xml
 COPY scheduler/pom.xml scheduler/pom.xml
@@ -19,7 +20,7 @@ COPY common/src common/src
 COPY worker/src worker/src
 
 # Build worker (includes common as dependency)
-RUN mvn -B -pl worker -am package -DskipTests && \
+RUN mvn -B -pl worker -am package -Dmaven.test.skip=true && \
     cp /workspace/worker/target/worker-*.jar /workspace/worker/target/app.jar
 
 # Stage 2: Runtime
