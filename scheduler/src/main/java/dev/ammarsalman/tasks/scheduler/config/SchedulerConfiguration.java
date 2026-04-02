@@ -3,7 +3,6 @@ package dev.ammarsalman.tasks.scheduler.config;
 import dev.ammarsalman.tasks.common.config.KafkaProperties;
 import dev.ammarsalman.tasks.common.kafka.KafkaConventions;
 import dev.ammarsalman.tasks.common.kafka.TaskJsonSupport;
-import dev.ammarsalman.tasks.common.kafka.TaskTopicConfiguration;
 import dev.ammarsalman.tasks.common.message.ReadyTaskMessage;
 import dev.ammarsalman.tasks.common.message.TaskDlqMessage;
 import dev.ammarsalman.tasks.common.message.TaskEventMessage;
@@ -14,13 +13,11 @@ import org.apache.kafka.common.serialization.StringSerializer;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Import;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.core.ProducerFactory;
 
 @Configuration
-@Import(TaskTopicConfiguration.class)
 @EnableConfigurationProperties(SchedulerProperties.class)
 public class SchedulerConfiguration {
 
