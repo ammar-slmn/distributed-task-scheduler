@@ -1,6 +1,9 @@
 package dev.ammarsalman.tasks.infra;
 
-import org.flywaydb.core.Flyway;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.ammarsalman.tasks.testsupport.db.PostgresIntegrationTestSupport;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -16,8 +19,6 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.*;
-
 @Testcontainers
 class DatabaseSchemaIntegrationTest {
 
@@ -27,19 +28,9 @@ class DatabaseSchemaIntegrationTest {
             .withUsername("tasks")
             .withPassword("tasks");
 
-    private static Flyway flyway;
-
     @BeforeAll
     static void setUp() {
-        flyway = Flyway.configure()
-                .dataSource(
-                        postgres.getJdbcUrl(),
-                        postgres.getUsername(),
-                        postgres.getPassword()
-                )
-                .locations("filesystem:db/migrations")
-                .load();
-        flyway.migrate();
+        PostgresIntegrationTestSupport.migrateSchema(postgres);
     }
 
     @Test

@@ -1,5 +1,6 @@
 package dev.ammarsalman.tasks.worker.integration;
 
+import static dev.ammarsalman.tasks.testsupport.kafka.TaskKafkaIntegrationTestSupport.createTaskTopics;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.ammarsalman.tasks.common.TopicNames;
@@ -7,28 +8,22 @@ import dev.ammarsalman.tasks.common.TaskStatus;
 import dev.ammarsalman.tasks.common.kafka.KafkaConventions;
 import dev.ammarsalman.tasks.common.kafka.TaskJsonSupport;
 import dev.ammarsalman.tasks.common.message.ReadyTaskMessage;
+import dev.ammarsalman.tasks.testsupport.db.PostgresIntegrationTestSupport;
+import dev.ammarsalman.tasks.testsupport.kafka.TaskKafkaIntegrationTestSupport;
 import dev.ammarsalman.tasks.worker.smoke.ReadyTaskSmokeTracker;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.AdminClientConfig;
-import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.RecordMetadata;
-import org.apache.kafka.common.errors.TopicExistsException;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringSerializer;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -62,7 +57,7 @@ class ReadyTaskManualCommitIntegrationTest {
     static {
         Startables.deepStart(POSTGRESQL_CONTAINER, KAFKA_CONTAINER).join();
         try {
-            createTopics();
+            createTaskTopics(KAFKA_CONTAINER.getBootstrapServers(), 3, (short) 1);
         } catch (Exception exception) {
             throw new ExceptionInInitializerError(exception);
         }
@@ -76,25 +71,13 @@ class ReadyTaskManualCommitIntegrationTest {
 
     @DynamicPropertySource
     static void registerProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", POSTGRESQL_CONTAINER::getJdbcUrl);
-        registry.add("spring.datasource.username", POSTGRESQL_CONTAINER::getUsername);
-        registry.add("spring.datasource.password", POSTGRESQL_CONTAINER::getPassword);
+        PostgresIntegrationTestSupport.registerDatasourceAndDbEnv(registry, POSTGRESQL_CONTAINER);
         registry.add("spring.flyway.enabled", () -> false);
         registry.add("MODE", () -> EXECUTION_MODE);
         registry.add("LEASE_DURATION_SECONDS", () -> "30");
         registry.add("LEASE_RENEW_SECONDS", () -> "10");
         registry.add("MAX_RETRIES_DEFAULT", () -> "5");
-        registry.add("DB_HOST", POSTGRESQL_CONTAINER::getHost);
-        registry.add("DB_PORT", () -> Integer.toString(POSTGRESQL_CONTAINER.getMappedPort(5432)));
-        registry.add("DB_NAME", POSTGRESQL_CONTAINER::getDatabaseName);
-        registry.add("DB_USER", POSTGRESQL_CONTAINER::getUsername);
-        registry.add("DB_PASSWORD", POSTGRESQL_CONTAINER::getPassword);
-        registry.add("KAFKA_BOOTSTRAP_SERVERS", KAFKA_CONTAINER::getBootstrapServers);
-        registry.add("KAFKA_PRODUCER_RETRIES", () -> "3");
-        registry.add("KAFKA_READY_TOPIC_PARTITIONS", () -> "3");
-        registry.add("KAFKA_EVENTS_TOPIC_PARTITIONS", () -> "3");
-        registry.add("KAFKA_DLQ_TOPIC_PARTITIONS", () -> "3");
-        registry.add("KAFKA_TOPIC_REPLICATION_FACTOR", () -> "1");
+        TaskKafkaIntegrationTestSupport.registerKafkaBrokerAndTopicEnv(registry, KAFKA_CONTAINER::getBootstrapServers, 3, (short) 1);
         registry.add("KAFKA_WORKER_GROUP_ID", () -> WORKER_GROUP_ID);
         registry.add("KAFKA_MAX_POLL_RECORDS", () -> "10");
         registry.add("KAFKA_MAX_POLL_INTERVAL_MS", () -> "300000");
@@ -104,28 +87,7 @@ class ReadyTaskManualCommitIntegrationTest {
 
     @BeforeAll
     void setUpInfrastructure() throws Exception {
-        Flyway.configure()
-                .dataSource(
-                        POSTGRESQL_CONTAINER.getJdbcUrl(),
-                        POSTGRESQL_CONTAINER.getUsername(),
-                        POSTGRESQL_CONTAINER.getPassword())
-                .locations("filesystem:" + migrationDirectory().toAbsolutePath())
-                .load()
-                .migrate();
-    }
-
-    private Path migrationDirectory() {
-        Path rootRelativePath = Path.of("infra", "db", "migrations");
-        if (Files.exists(rootRelativePath)) {
-            return rootRelativePath;
-        }
-
-        Path moduleRelativePath = Path.of("..", "infra", "db", "migrations");
-        if (Files.exists(moduleRelativePath)) {
-            return moduleRelativePath;
-        }
-
-        throw new IllegalStateException("Could not locate Flyway migrations directory for integration test");
+        PostgresIntegrationTestSupport.migrateSchema(POSTGRESQL_CONTAINER);
     }
 
     @Test
@@ -172,35 +134,6 @@ class ReadyTaskManualCommitIntegrationTest {
         TopicPartition topicPartition = new TopicPartition(TopicNames.READY, recordMetadata.partition());
         long expectedCommittedOffset = recordMetadata.offset() + 1;
         assertThat(waitForCommittedOffset(topicPartition, expectedCommittedOffset, Duration.ofSeconds(3))).isFalse();
-    }
-
-    private static void createTopics() throws Exception {
-        Map<String, Object> configuration = Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA_CONTAINER.getBootstrapServers());
-        try (AdminClient adminClient = AdminClient.create(configuration)) {
-            Set<String> existingTopics = adminClient.listTopics().names().get(15, TimeUnit.SECONDS);
-            List<NewTopic> topicsToCreate = new ArrayList<>();
-            if (!existingTopics.contains(TopicNames.READY)) {
-                topicsToCreate.add(new NewTopic(TopicNames.READY, 3, (short) 1));
-            }
-            if (!existingTopics.contains(TopicNames.EVENTS)) {
-                topicsToCreate.add(new NewTopic(TopicNames.EVENTS, 3, (short) 1));
-            }
-            if (!existingTopics.contains(TopicNames.DLQ)) {
-                topicsToCreate.add(new NewTopic(TopicNames.DLQ, 3, (short) 1));
-            }
-
-            if (topicsToCreate.isEmpty()) {
-                return;
-            }
-
-            try {
-                adminClient.createTopics(topicsToCreate).all().get(15, TimeUnit.SECONDS);
-            } catch (ExecutionException exception) {
-                if (!(exception.getCause() instanceof TopicExistsException)) {
-                    throw exception;
-                }
-            }
-        }
     }
 
     private RecordMetadata publishReadyMessage(ReadyTaskMessage message) throws ExecutionException, InterruptedException {

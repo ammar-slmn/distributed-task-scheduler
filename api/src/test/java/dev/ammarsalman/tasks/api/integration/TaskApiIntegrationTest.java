@@ -11,12 +11,12 @@ import dev.ammarsalman.tasks.common.TaskStatus;
 import dev.ammarsalman.tasks.common.TopicNames;
 import dev.ammarsalman.tasks.common.kafka.KafkaConventions;
 import dev.ammarsalman.tasks.common.kafka.TaskJsonSupport;
-import dev.ammarsalman.tasks.common.message.TaskDlqMessage;
 import dev.ammarsalman.tasks.common.message.ReadyTaskMessage;
+import dev.ammarsalman.tasks.common.message.TaskDlqMessage;
 import dev.ammarsalman.tasks.common.message.TaskEventMessage;
+import dev.ammarsalman.tasks.testsupport.db.PostgresIntegrationTestSupport;
+import dev.ammarsalman.tasks.testsupport.kafka.TaskKafkaIntegrationTestSupport;
 import java.sql.Timestamp;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -30,16 +30,11 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
-import org.apache.kafka.clients.admin.AdminClient;
-import org.apache.kafka.clients.admin.AdminClientConfig;
-import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
-import org.apache.kafka.common.errors.TopicExistsException;
 import org.apache.kafka.common.serialization.StringDeserializer;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -76,34 +71,17 @@ class TaskApiIntegrationTest {
 
     @DynamicPropertySource
     static void registerProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", postgres::getJdbcUrl);
-        registry.add("spring.datasource.username", postgres::getUsername);
-        registry.add("spring.datasource.password", postgres::getPassword);
-        registry.add("spring.datasource.driver-class-name", postgres::getDriverClassName);
+        PostgresIntegrationTestSupport.registerDatasourceAndDbEnv(registry, postgres);
         registry.add("spring.flyway.enabled", () -> false);
         registry.add("MODE", () -> "HYBRID_LEASED");
         registry.add("MAX_RETRIES_DEFAULT", () -> "5");
-        registry.add("DB_HOST", postgres::getHost);
-        registry.add("DB_PORT", () -> Integer.toString(postgres.getMappedPort(5432)));
-        registry.add("DB_NAME", postgres::getDatabaseName);
-        registry.add("DB_USER", postgres::getUsername);
-        registry.add("DB_PASSWORD", postgres::getPassword);
-        registry.add("KAFKA_BOOTSTRAP_SERVERS", kafka::getBootstrapServers);
-        registry.add("KAFKA_PRODUCER_RETRIES", () -> "3");
-        registry.add("KAFKA_READY_TOPIC_PARTITIONS", () -> "1");
-        registry.add("KAFKA_EVENTS_TOPIC_PARTITIONS", () -> "1");
-        registry.add("KAFKA_DLQ_TOPIC_PARTITIONS", () -> "1");
-        registry.add("KAFKA_TOPIC_REPLICATION_FACTOR", () -> "1");
+        TaskKafkaIntegrationTestSupport.registerKafkaBrokerAndTopicEnv(registry, kafka::getBootstrapServers, 1, (short) 1);
     }
 
     @BeforeAll
     static void prepareInfrastructure() throws Exception {
-        Flyway.configure()
-                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
-                .locations("filesystem:" + resolveMigrationsPath())
-                .load()
-                .migrate();
-        createTopics();
+        PostgresIntegrationTestSupport.migrateSchema(postgres);
+        TaskKafkaIntegrationTestSupport.createTaskTopics(kafka.getBootstrapServers(), 1, (short) 1);
     }
 
     @Autowired
@@ -742,33 +720,4 @@ class TaskApiIntegrationTest {
         }
     }
 
-    private static void createTopics() throws Exception {
-        Map<String, Object> configuration = Map.of(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers());
-        try (AdminClient adminClient = AdminClient.create(configuration)) {
-            List<NewTopic> topics = List.of(
-                    new NewTopic(TopicNames.READY, 1, (short) 1),
-                    new NewTopic(TopicNames.EVENTS, 1, (short) 1),
-                    new NewTopic(TopicNames.DLQ, 1, (short) 1));
-            try {
-                adminClient.createTopics(topics).all().get(15, TimeUnit.SECONDS);
-            } catch (java.util.concurrent.ExecutionException exception) {
-                if (!(exception.getCause() instanceof TopicExistsException)) {
-                    throw exception;
-                }
-            }
-        }
-    }
-
-    private static Path resolveMigrationsPath() {
-        Path current = Path.of("").toAbsolutePath().normalize();
-        while (current != null) {
-            Path candidate = current.resolve("infra").resolve("db").resolve("migrations");
-            if (Files.isDirectory(candidate)) {
-                return candidate;
-            }
-            current = current.getParent();
-        }
-
-        throw new IllegalStateException("Could not locate infra/db/migrations from the current module path");
-    }
 }

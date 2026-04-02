@@ -1,5 +1,6 @@
 package dev.ammarsalman.tasks.api.repository;
 
+import static dev.ammarsalman.tasks.testsupport.db.PostgresIntegrationTestSupport.registerDatasourceAndDbEnv;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -8,11 +9,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import dev.ammarsalman.tasks.common.DeadReason;
 import dev.ammarsalman.tasks.common.TaskStatus;
+import dev.ammarsalman.tasks.testsupport.db.PostgresIntegrationTestSupport;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.Timestamp;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
@@ -21,7 +21,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,7 +44,6 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class TaskRecordRepositoryIntegrationTest {
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper().registerModule(new JavaTimeModule());
-    private static final Path MIGRATIONS_PATH = resolveMigrationsPath();
 
     @Container
     static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")
@@ -55,19 +53,12 @@ class TaskRecordRepositoryIntegrationTest {
 
     @DynamicPropertySource
     static void configureDataSource(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", postgres::getJdbcUrl);
-        registry.add("spring.datasource.username", postgres::getUsername);
-        registry.add("spring.datasource.password", postgres::getPassword);
-        registry.add("spring.datasource.driver-class-name", postgres::getDriverClassName);
+        registerDatasourceAndDbEnv(registry, postgres);
     }
 
     @BeforeAll
     static void migrateSchema() {
-        Flyway.configure()
-                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
-                .locations("filesystem:" + MIGRATIONS_PATH)
-                .load()
-                .migrate();
+        PostgresIntegrationTestSupport.migrateSchema(postgres);
     }
 
     @Autowired
@@ -574,18 +565,5 @@ class TaskRecordRepositoryIntegrationTest {
             statement.setLong(4, taskId);
             statement.executeUpdate();
         }
-    }
-
-    private static Path resolveMigrationsPath() {
-        Path current = Path.of("").toAbsolutePath().normalize();
-        while (current != null) {
-            Path candidate = current.resolve("infra").resolve("db").resolve("migrations");
-            if (Files.isDirectory(candidate)) {
-                return candidate;
-            }
-            current = current.getParent();
-        }
-
-        throw new IllegalStateException("Could not locate infra/db/migrations from the current module path");
     }
 }

@@ -1,25 +1,20 @@
 package dev.ammarsalman.tasks.api.service;
 
+import static dev.ammarsalman.tasks.api.support.ApiServiceTestSupport.storedTaskRecord;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import dev.ammarsalman.tasks.api.repository.StoredTaskRecord;
 import dev.ammarsalman.tasks.api.repository.TaskRecordRepository;
-import dev.ammarsalman.tasks.common.TaskStatus;
-import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class ApiTaskQueryServiceUnitTest {
 
-    private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
-
     @Test
-    void getTaskReturnsMappedView() throws Exception {
+    void getTaskReturnsMappedView() {
         TaskRecordRepository repository = mock(TaskRecordRepository.class);
         when(repository.findById(42L)).thenReturn(Optional.of(storedTask()));
 
@@ -40,29 +35,7 @@ class ApiTaskQueryServiceUnitTest {
         assertThatThrownBy(() -> service.getTask(42L)).isInstanceOf(TaskNotFoundException.class);
     }
 
-    private StoredTaskRecord storedTask() throws Exception {
-        Instant now = Instant.parse("2026-03-26T10:15:30Z");
-        return new StoredTaskRecord(
-                42L,
-                TaskStatus.QUEUED,
-                "sleep",
-                objectMapper.readTree("{\"durationMs\":5000}"),
-                null,
-                0,
-                5,
-                null,
-                now,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                "idem-123",
-                "corr-123",
-                now,
-                now,
-                null,
-                null);
+    private StoredTaskRecord storedTask() {
+        return storedTaskRecord().withCorrelationId("corr-123").build();
     }
 }
