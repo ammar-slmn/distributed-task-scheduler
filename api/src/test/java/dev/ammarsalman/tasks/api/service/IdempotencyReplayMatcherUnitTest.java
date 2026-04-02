@@ -1,12 +1,13 @@
 package dev.ammarsalman.tasks.api.service;
 
+import static dev.ammarsalman.tasks.api.support.ApiServiceTestSupport.storedTaskRecord;
+import static dev.ammarsalman.tasks.api.support.ApiServiceTestSupport.StoredTaskRecordBuilder;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import dev.ammarsalman.tasks.api.dto.SubmitTaskRequest;
 import dev.ammarsalman.tasks.api.repository.StoredTaskRecord;
-import dev.ammarsalman.tasks.common.TaskStatus;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
@@ -71,29 +72,13 @@ class IdempotencyReplayMatcherUnitTest {
                 "idem-123");
     }
 
-    private StoredTaskRecord storedTask(Instant requestedScheduledTime, String taskType, String payload) throws Exception {
-        Instant createdAt = Instant.parse("2026-03-26T10:15:30Z");
-        return new StoredTaskRecord(
-                42L,
-                TaskStatus.QUEUED,
-                taskType,
-                objectMapper.readTree(payload),
-                null,
-                0,
-                5,
-                requestedScheduledTime,
-                requestedScheduledTime == null ? createdAt : requestedScheduledTime,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                "idem-123",
-                "corr-existing",
-                createdAt,
-                createdAt,
-                null,
-                null);
+    private StoredTaskRecord storedTask(Instant requestedScheduledTime, String taskType, String payload) {
+        StoredTaskRecordBuilder builder = storedTaskRecord()
+                .withTaskType(taskType)
+                .withPayload(payload);
+        if (requestedScheduledTime != null) {
+            builder.withRequestedScheduledTime(requestedScheduledTime).withScheduledTime(requestedScheduledTime);
+        }
+        return builder.build();
     }
 }

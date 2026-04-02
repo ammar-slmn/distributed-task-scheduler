@@ -16,14 +16,13 @@ import dev.ammarsalman.tasks.common.DeadReason;
 import dev.ammarsalman.tasks.common.TaskStatus;
 import dev.ammarsalman.tasks.common.kafka.TaskJsonSupport;
 import dev.ammarsalman.tasks.common.message.ReadyTaskMessage;
+import dev.ammarsalman.tasks.testsupport.db.PostgresIntegrationTestSupport;
+import dev.ammarsalman.tasks.testsupport.kafka.TaskKafkaIntegrationTestSupport;
 import java.sql.Timestamp;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
-import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,33 +55,16 @@ class TaskApiPublishFailureIntegrationTest {
 
     @DynamicPropertySource
     static void registerProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", postgres::getJdbcUrl);
-        registry.add("spring.datasource.username", postgres::getUsername);
-        registry.add("spring.datasource.password", postgres::getPassword);
-        registry.add("spring.datasource.driver-class-name", postgres::getDriverClassName);
+        PostgresIntegrationTestSupport.registerDatasourceAndDbEnv(registry, postgres);
         registry.add("spring.flyway.enabled", () -> false);
         registry.add("MODE", () -> "HYBRID_LEASED");
         registry.add("MAX_RETRIES_DEFAULT", () -> "5");
-        registry.add("DB_HOST", postgres::getHost);
-        registry.add("DB_PORT", () -> Integer.toString(postgres.getMappedPort(5432)));
-        registry.add("DB_NAME", postgres::getDatabaseName);
-        registry.add("DB_USER", postgres::getUsername);
-        registry.add("DB_PASSWORD", postgres::getPassword);
-        registry.add("KAFKA_BOOTSTRAP_SERVERS", () -> "localhost:9092");
-        registry.add("KAFKA_PRODUCER_RETRIES", () -> "3");
-        registry.add("KAFKA_READY_TOPIC_PARTITIONS", () -> "1");
-        registry.add("KAFKA_EVENTS_TOPIC_PARTITIONS", () -> "1");
-        registry.add("KAFKA_DLQ_TOPIC_PARTITIONS", () -> "1");
-        registry.add("KAFKA_TOPIC_REPLICATION_FACTOR", () -> "1");
+        TaskKafkaIntegrationTestSupport.registerKafkaBrokerAndTopicEnv(registry, () -> "localhost:9092", 1, (short) 1);
     }
 
     @BeforeAll
     static void migrateSchema() {
-        Flyway.configure()
-                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
-                .locations("filesystem:" + resolveMigrationsPath())
-                .load()
-                .migrate();
+        PostgresIntegrationTestSupport.migrateSchema(postgres);
     }
 
     @Autowired
@@ -236,18 +218,5 @@ class TaskApiPublishFailureIntegrationTest {
                 Timestamp.from(scheduledTime),
                 "seeded-" + UUID.randomUUID(),
                 correlationId));
-    }
-
-    private static Path resolveMigrationsPath() {
-        Path current = Path.of("").toAbsolutePath().normalize();
-        while (current != null) {
-            Path candidate = current.resolve("infra").resolve("db").resolve("migrations");
-            if (Files.isDirectory(candidate)) {
-                return candidate;
-            }
-            current = current.getParent();
-        }
-
-        throw new IllegalStateException("Could not locate infra/db/migrations from the current module path");
     }
 }
