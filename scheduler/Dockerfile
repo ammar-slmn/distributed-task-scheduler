@@ -17,6 +17,7 @@ RUN mvn -B -pl scheduler -am dependency:go-offline
 
 # Copy source for common + scheduler (what we actually need)
 COPY common/src common/src
+COPY infra/db/queries infra/db/queries
 COPY scheduler/src scheduler/src
 
 # Build scheduler (includes common as dependency)
