@@ -20,6 +20,7 @@ class SchedulerPropertiesValidationUnitTest {
     void failsBindingWhenClaimBatchSizeIsMissing() {
         contextRunner.withPropertyValues(
                         "tasks.mode=HYBRID_LEASED",
+                        "tasks.dispatch-interval-seconds=5",
                         "tasks.dispatch-timeout-seconds=60",
                         "tasks.reaper-interval-seconds=10")
                 .run(context -> {

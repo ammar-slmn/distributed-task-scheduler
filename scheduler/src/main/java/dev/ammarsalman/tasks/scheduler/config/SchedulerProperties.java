@@ -24,6 +24,10 @@ public class SchedulerProperties {
 
     @NotNull
     @Positive
+    private Integer dispatchIntervalSeconds;
+
+    @NotNull
+    @Positive
     private Integer dispatchTimeoutSeconds;
 
     @NotNull
@@ -56,6 +60,14 @@ public class SchedulerProperties {
 
     public Integer getDispatchTimeoutSeconds() {
         return dispatchTimeoutSeconds;
+    }
+
+    public Integer getDispatchIntervalSeconds() {
+        return dispatchIntervalSeconds;
+    }
+
+    public void setDispatchIntervalSeconds(Integer dispatchIntervalSeconds) {
+        this.dispatchIntervalSeconds = dispatchIntervalSeconds;
     }
 
     public void setDispatchTimeoutSeconds(Integer dispatchTimeoutSeconds) {

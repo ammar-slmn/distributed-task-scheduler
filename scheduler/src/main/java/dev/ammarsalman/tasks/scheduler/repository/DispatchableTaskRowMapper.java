@@ -1,5 +1,6 @@
 package dev.ammarsalman.tasks.scheduler.repository;
 
+import dev.ammarsalman.tasks.common.DeadReason;
 import dev.ammarsalman.tasks.common.TaskStatus;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -17,10 +18,15 @@ final class DispatchableTaskRowMapper implements RowMapper<DispatchableTaskRecor
                 resultSet.getString("task_type"),
                 toInstant(resultSet.getTimestamp("scheduled_time")),
                 toInstant(resultSet.getTimestamp("dispatched_at")),
+                deadReason(resultSet.getString("dead_reason")),
                 resultSet.getString("correlation_id"));
     }
 
     private Instant toInstant(Timestamp timestamp) {
         return timestamp == null ? null : timestamp.toInstant();
+    }
+
+    private DeadReason deadReason(String value) {
+        return value == null ? null : DeadReason.valueOf(value);
     }
 }

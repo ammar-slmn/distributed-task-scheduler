@@ -24,6 +24,7 @@ management:
 tasks:
   mode: ${MODE}
   claim-batch-size: ${CLAIM_BATCH_SIZE}
+  dispatch-interval-seconds: ${DISPATCH_INTERVAL_SECONDS}
   dispatch-timeout-seconds: ${DISPATCH_TIMEOUT_SECONDS}
   reaper-interval-seconds: ${REAPER_INTERVAL_SECONDS}
   database:

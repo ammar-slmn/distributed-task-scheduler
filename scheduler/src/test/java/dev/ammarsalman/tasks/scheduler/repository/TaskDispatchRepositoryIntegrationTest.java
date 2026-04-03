@@ -32,7 +32,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-@JdbcTest
+@JdbcTest(properties = "spring.task.scheduling.enabled=false")
 @Testcontainers(disabledWithoutDocker = true)
 @Import(TaskDispatchRepository.class)
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
