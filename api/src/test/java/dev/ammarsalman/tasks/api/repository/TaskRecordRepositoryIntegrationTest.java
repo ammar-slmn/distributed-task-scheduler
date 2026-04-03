@@ -308,6 +308,30 @@ class TaskRecordRepositoryIntegrationTest {
     }
 
     @Test
+    void cancelClearsDispatchMarkerForClaimedQueuedTask() {
+        StoredTaskRecord storedTask = repository.insert(new NewTaskRecord(
+                "sleep",
+                jsonNode("{" + "\"durationMs\":5000}"),
+                Instant.parse("2026-03-26T10:15:30Z"),
+                "idem-cancel-claimed-queued",
+                "corr-cancel-claimed-queued",
+                5));
+
+        jdbcTemplate.update(
+                "UPDATE tasks SET dispatched_at = ? WHERE id = ?",
+                timestamp(Instant.parse("2026-03-26T10:16:00Z")),
+                storedTask.id());
+
+        Optional<TaskCancelDecision> cancelledTask = repository.cancel(storedTask.id());
+
+        assertThat(cancelledTask).isPresent();
+        assertThat(cancelledTask.orElseThrow().outcome()).isEqualTo(TaskCancelOutcome.CANCELLED_NOW);
+        assertThat(cancelledTask.orElseThrow().task().status()).isEqualTo(TaskStatus.DEAD);
+        assertThat(cancelledTask.orElseThrow().task().deadReason()).isEqualTo(DeadReason.CANCELLED);
+        assertThat(cancelledTask.orElseThrow().task().dispatchedAt()).isNull();
+    }
+
+    @Test
     void cancelTransitionsRetryingTaskToCancelledWithoutOverwritingLastError() {
         StoredTaskRecord storedTask = repository.insert(new NewTaskRecord(
                 "sleep",

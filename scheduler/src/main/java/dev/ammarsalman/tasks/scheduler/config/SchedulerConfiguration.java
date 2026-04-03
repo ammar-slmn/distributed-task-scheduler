@@ -4,8 +4,7 @@ import dev.ammarsalman.tasks.common.config.KafkaProperties;
 import dev.ammarsalman.tasks.common.kafka.KafkaConventions;
 import dev.ammarsalman.tasks.common.kafka.TaskJsonSupport;
 import dev.ammarsalman.tasks.common.message.ReadyTaskMessage;
-import dev.ammarsalman.tasks.common.message.TaskDlqMessage;
-import dev.ammarsalman.tasks.common.message.TaskEventMessage;
+import java.time.Clock;
 import java.util.HashMap;
 import java.util.Map;
 import org.apache.kafka.clients.producer.ProducerConfig;
@@ -22,6 +21,11 @@ import org.springframework.kafka.core.ProducerFactory;
 public class SchedulerConfiguration {
 
     @Bean
+    public Clock clock() {
+        return Clock.systemUTC();
+    }
+
+    @Bean
     public KafkaProperties kafkaProperties(SchedulerProperties schedulerProperties) {
         return schedulerProperties.getKafka();
     }
@@ -32,31 +36,9 @@ public class SchedulerConfiguration {
     }
 
     @Bean
-    public ProducerFactory<String, TaskEventMessage> taskEventProducerFactory(KafkaProperties kafkaProperties) {
-        return new DefaultKafkaProducerFactory<>(producerConfiguration(kafkaProperties), new StringSerializer(), TaskJsonSupport.newSerializer());
-    }
-
-    @Bean
-    public ProducerFactory<String, TaskDlqMessage> taskDlqProducerFactory(KafkaProperties kafkaProperties) {
-        return new DefaultKafkaProducerFactory<>(producerConfiguration(kafkaProperties), new StringSerializer(), TaskJsonSupport.newSerializer());
-    }
-
-    @Bean
     public KafkaTemplate<String, ReadyTaskMessage> readyTaskKafkaTemplate(
             ProducerFactory<String, ReadyTaskMessage> readyTaskProducerFactory) {
         return new KafkaTemplate<>(readyTaskProducerFactory);
-    }
-
-    @Bean
-    public KafkaTemplate<String, TaskEventMessage> taskEventKafkaTemplate(
-            ProducerFactory<String, TaskEventMessage> taskEventProducerFactory) {
-        return new KafkaTemplate<>(taskEventProducerFactory);
-    }
-
-    @Bean
-    public KafkaTemplate<String, TaskDlqMessage> taskDlqKafkaTemplate(
-            ProducerFactory<String, TaskDlqMessage> taskDlqProducerFactory) {
-        return new KafkaTemplate<>(taskDlqProducerFactory);
     }
 
     private Map<String, Object> producerConfiguration(KafkaProperties kafkaProperties) {

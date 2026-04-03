@@ -13,6 +13,10 @@ updated AS (
     SET status = 'DEAD',
         dead_reason = 'CANCELLED',
         finished_at = c.decision_ts,
+        dispatched_at = CASE
+            WHEN x.status IN ('QUEUED', 'RETRYING') THEN NULL
+            ELSE t.dispatched_at
+        END,
         lease_owner = NULL,
         lease_expires_at = NULL,
         heartbeat_at = NULL

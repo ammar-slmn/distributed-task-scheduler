@@ -22,6 +22,7 @@ public class DispatchCoordinator {
                 "service", "scheduler",
                 "mode", schedulerProperties.getMode().name(),
                 "claimBatchSize", schedulerProperties.getClaimBatchSize(),
+                "dispatchIntervalSeconds", schedulerProperties.getDispatchIntervalSeconds(),
                 "dispatchTimeoutSeconds", schedulerProperties.getDispatchTimeoutSeconds());
     }
 }
