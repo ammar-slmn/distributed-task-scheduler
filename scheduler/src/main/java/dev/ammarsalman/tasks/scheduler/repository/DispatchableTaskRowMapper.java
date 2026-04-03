@@ -1,0 +1,26 @@
+package dev.ammarsalman.tasks.scheduler.repository;
+
+import dev.ammarsalman.tasks.common.TaskStatus;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
+import org.springframework.jdbc.core.RowMapper;
+
+final class DispatchableTaskRowMapper implements RowMapper<DispatchableTaskRecord> {
+
+    @Override
+    public DispatchableTaskRecord mapRow(ResultSet resultSet, int rowNum) throws SQLException {
+        return new DispatchableTaskRecord(
+                resultSet.getLong("id"),
+                TaskStatus.valueOf(resultSet.getString("status")),
+                resultSet.getString("task_type"),
+                toInstant(resultSet.getTimestamp("scheduled_time")),
+                toInstant(resultSet.getTimestamp("dispatched_at")),
+                resultSet.getString("correlation_id"));
+    }
+
+    private Instant toInstant(Timestamp timestamp) {
+        return timestamp == null ? null : timestamp.toInstant();
+    }
+}
