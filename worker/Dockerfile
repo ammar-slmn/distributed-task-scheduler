@@ -15,8 +15,9 @@ COPY worker/pom.xml worker/pom.xml
 # Resolve dependencies (this layer caches well)
 RUN mvn -B -pl worker -am dependency:go-offline
 
-# Copy source for common + worker (what we actually need)
+# Copy source for common + worker plus shared SQL resources
 COPY common/src common/src
+COPY infra/db/queries infra/db/queries
 COPY worker/src worker/src
 
 # Build worker (includes common as dependency)

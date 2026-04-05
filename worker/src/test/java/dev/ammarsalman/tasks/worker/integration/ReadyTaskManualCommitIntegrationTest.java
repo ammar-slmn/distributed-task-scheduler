@@ -82,6 +82,11 @@ class ReadyTaskManualCommitIntegrationTest {
         registry.add("KAFKA_MAX_POLL_RECORDS", () -> "10");
         registry.add("KAFKA_MAX_POLL_INTERVAL_MS", () -> "300000");
         registry.add("KAFKA_AUTO_OFFSET_RESET", () -> KafkaConventions.AUTO_OFFSET_RESET_EARLIEST);
+        registry.add("WORKER_MAX_HANDLER_RUNTIME_MS", () -> "240000");
+        registry.add("RETRY_BACKOFF_BASE_MS", () -> "1000");
+        registry.add("RETRY_BACKOFF_MULTIPLIER", () -> "2.0");
+        registry.add("RETRY_BACKOFF_MAX_MS", () -> "60000");
+        registry.add("RETRY_BACKOFF_JITTER_ENABLED", () -> "false");
         registry.add("tasks.worker.smoke.enabled", () -> "true");
     }
 

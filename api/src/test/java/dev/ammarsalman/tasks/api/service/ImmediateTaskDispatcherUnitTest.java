@@ -109,4 +109,41 @@ class ImmediateTaskDispatcherUnitTest {
 
         assertThat(dispatcher.dispatchIfDueNow(createdTask)).isEqualTo(cancelledTask);
     }
+
+    @Test
+    void returnsRunningRepresentationWhenWorkerProgressWinsAfterReadyPublishBeforeDispatchMark() throws Exception {
+        TaskRecordRepository repository = mock(TaskRecordRepository.class);
+        ApiReadyTaskPublisher readyPublisher = mock(ApiReadyTaskPublisher.class);
+        ImmediateTaskDispatcher dispatcher = new ImmediateTaskDispatcher(repository, readyPublisher, clock, newMeterRegistry());
+        StoredTaskRecord createdTask = storedTaskRecord().build();
+        StoredTaskRecord runningTask = storedTaskRecord()
+                .withStatus(TaskStatus.RUNNING)
+                .withLeaseExpiresAt(Instant.parse("2026-03-26T10:16:00Z"))
+                .build();
+
+        when(repository.isDueNow(42L)).thenReturn(true);
+        when(repository.markDispatched(42L)).thenReturn(Optional.empty());
+        when(repository.findById(42L)).thenReturn(Optional.of(runningTask));
+
+        assertThat(dispatcher.dispatchIfDueNow(createdTask)).isEqualTo(runningTask);
+    }
+
+    @Test
+    void returnsWorkerOwnedDeadRepresentationWhenWorkerProgressWinsAfterReadyPublishBeforeDispatchMark() throws Exception {
+        TaskRecordRepository repository = mock(TaskRecordRepository.class);
+        ApiReadyTaskPublisher readyPublisher = mock(ApiReadyTaskPublisher.class);
+        ImmediateTaskDispatcher dispatcher = new ImmediateTaskDispatcher(repository, readyPublisher, clock, newMeterRegistry());
+        StoredTaskRecord createdTask = storedTaskRecord().build();
+        StoredTaskRecord deadTask = storedTaskRecord()
+                .withStatus(TaskStatus.DEAD)
+                .withDeadReason(DeadReason.UNKNOWN)
+                .withFinishedAt(Instant.parse("2026-03-26T10:16:30Z"))
+                .build();
+
+        when(repository.isDueNow(42L)).thenReturn(true);
+        when(repository.markDispatched(42L)).thenReturn(Optional.empty());
+        when(repository.findById(42L)).thenReturn(Optional.of(deadTask));
+
+        assertThat(dispatcher.dispatchIfDueNow(createdTask)).isEqualTo(deadTask);
+    }
 }
