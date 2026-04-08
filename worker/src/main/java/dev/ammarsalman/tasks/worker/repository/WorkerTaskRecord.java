@@ -24,5 +24,7 @@ public record WorkerTaskRecord(
         Instant createdAt,
         Instant updatedAt,
         Instant startedAt,
-        Instant finishedAt) {
+        Instant finishedAt,
+        boolean dueNow,
+        boolean leaseActive) {
 }

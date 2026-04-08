@@ -106,4 +106,13 @@ public class WorkerProperties {
 
         return worker.getMaxHandlerRuntimeMs() <= kafka.getMaxPollIntervalMs() - POLL_INTERVAL_SAFETY_MARGIN_MS;
     }
+
+    @AssertTrue(message = "tasks.lease-renew-seconds must be less than tasks.lease-duration-seconds")
+    boolean isLeaseRenewIntervalShorterThanLeaseDuration() {
+        if (leaseDurationSeconds == null || leaseRenewSeconds == null) {
+            return true;
+        }
+
+        return leaseRenewSeconds < leaseDurationSeconds;
+    }
 }

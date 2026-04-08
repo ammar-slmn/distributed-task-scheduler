@@ -7,8 +7,12 @@ import dev.ammarsalman.tasks.common.message.ReadyTaskMessage;
 import dev.ammarsalman.tasks.common.message.TaskDlqMessage;
 import dev.ammarsalman.tasks.common.message.TaskEventMessage;
 import dev.ammarsalman.tasks.common.retry.RetryBackoffCalculator;
+import java.time.Clock;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringDeserializer;
@@ -36,6 +40,21 @@ public class WorkerConfiguration {
     @Bean
     public RetryBackoffCalculator retryBackoffCalculator(WorkerProperties workerProperties) {
         return new RetryBackoffCalculator(workerProperties.getRetry());
+    }
+
+    @Bean
+    public Clock clock() {
+        return Clock.systemUTC();
+    }
+
+    @Bean
+    public String workerIdentity() {
+        return UUID.randomUUID().toString();
+    }
+
+    @Bean(destroyMethod = "shutdownNow")
+    public ExecutorService taskHandlerExecutor() {
+        return Executors.newCachedThreadPool();
     }
 
     @Bean

@@ -48,6 +48,26 @@ class WorkerPropertiesValidationUnitTest {
     }
 
     @Test
+    void failsBindingWhenKafkaMaxPollIntervalIsMissing() {
+        contextRunner.withPropertyValues(validPropertiesWithout("tasks.kafka.max-poll-interval-ms=300000"))
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure()).hasRootCauseInstanceOf(BindValidationException.class);
+                });
+    }
+
+    @Test
+    void failsBindingWhenLeaseRenewIntervalIsNotShorterThanLeaseDuration() {
+        contextRunner.withPropertyValues(validPropertiesWithout(
+                        "tasks.lease-renew-seconds=10",
+                        "tasks.lease-renew-seconds=30"))
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure()).hasRootCauseInstanceOf(BindValidationException.class);
+                });
+    }
+
+    @Test
     void failsBindingWhenRetryBackoffMaxIsBelowBase() {
         contextRunner.withPropertyValues(validPropertiesWithout(
                         "tasks.retry.backoff-max-ms=60000",

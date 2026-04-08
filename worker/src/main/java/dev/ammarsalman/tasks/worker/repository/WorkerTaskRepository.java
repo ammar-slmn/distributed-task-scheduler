@@ -8,9 +8,6 @@ import dev.ammarsalman.tasks.common.kafka.TaskJsonSupport;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.Optional;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -87,13 +84,13 @@ public class WorkerTaskRepository {
     }
 
     @Transactional
-    public Optional<WorkerTaskRecord> transitionToRetrying(long taskId, String leaseOwner, Instant scheduledTime, String lastError) {
+    public Optional<WorkerTaskRecord> transitionToRetrying(long taskId, String leaseOwner, long backoffMs, String lastError) {
         return jdbcTemplate.query(
                         TRANSITION_TASK_TO_RETRYING_SQL,
                         new MapSqlParameterSource()
                                 .addValue("id", taskId)
                                 .addValue("lease_owner", leaseOwner)
-                                .addValue("scheduled_time", toOffsetDateTime(scheduledTime))
+                                .addValue("backoff_ms", backoffMs)
                                 .addValue("last_error", lastError),
                         rowMapper)
                 .stream()
@@ -124,10 +121,6 @@ public class WorkerTaskRepository {
         } catch (JsonProcessingException exception) {
             throw new IllegalArgumentException("Failed to serialize JSON payload", exception);
         }
-    }
-
-    private OffsetDateTime toOffsetDateTime(Instant instant) {
-        return instant == null ? null : OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
     }
 
     private static String loadSql(String resourcePath) {

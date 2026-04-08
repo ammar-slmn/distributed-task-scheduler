@@ -64,6 +64,26 @@ class WorkerTaskRepositoryIntegrationTest {
                     assertThat(task.payload()).isEqualTo(jsonNode("{\"durationMs\":5000}"));
                     assertThat(task.correlationId()).isEqualTo("corr-find");
                     assertThat(task.updatedAt()).isEqualTo(Instant.parse("2026-03-26T10:15:00Z"));
+                    assertThat(task.dueNow()).isTrue();
+                    assertThat(task.leaseActive()).isFalse();
+                });
+    }
+
+    @Test
+    void findByIdExposesDbAuthoredDueAndLeaseFlags() {
+        long futureTask = insertReadyTask(TaskStatus.QUEUED, Instant.now().plusSeconds(30), null, 0, 5, "corr-future-flags", Instant.now().minusSeconds(60));
+        long leasedRunningTask = insertRunningTask("worker-1", Instant.now().plusSeconds(30), 1, 5, "corr-lease-flags", Instant.now().minusSeconds(60));
+
+        assertThat(repository.findById(futureTask))
+                .hasValueSatisfying(task -> {
+                    assertThat(task.dueNow()).isFalse();
+                    assertThat(task.leaseActive()).isFalse();
+                });
+
+        assertThat(repository.findById(leasedRunningTask))
+                .hasValueSatisfying(task -> {
+                    assertThat(task.dueNow()).isTrue();
+                    assertThat(task.leaseActive()).isTrue();
                 });
     }
 
@@ -161,12 +181,14 @@ class WorkerTaskRepositoryIntegrationTest {
     @Test
     void transitionToRetryingClearsLeaseFieldsAndSetsScheduledTime() {
         long taskId = insertRunningTask("worker-1", Instant.now().plusSeconds(30), 2, 5, "corr-retry", Instant.now().minusSeconds(60));
-        Instant retryScheduledTime = Instant.parse("2026-03-26T10:20:30Z");
+        Instant beforeTransition = Instant.now();
 
-        assertThat(repository.transitionToRetrying(taskId, "worker-1", retryScheduledTime, "transient boom"))
+        assertThat(repository.transitionToRetrying(taskId, "worker-1", 1000L, "transient boom"))
                 .hasValueSatisfying(task -> {
+                    Instant afterTransition = Instant.now();
                     assertThat(task.status()).isEqualTo(TaskStatus.RETRYING);
-                    assertThat(task.scheduledTime()).isEqualTo(retryScheduledTime);
+                    assertThat(task.scheduledTime()).isAfter(beforeTransition.plusMillis(500));
+                    assertThat(task.scheduledTime()).isBefore(afterTransition.plusSeconds(2));
                     assertThat(task.lastError()).isEqualTo("transient boom");
                     assertThat(task.deadReason()).isNull();
                     assertThat(task.leaseOwner()).isNull();

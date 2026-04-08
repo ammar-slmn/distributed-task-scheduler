@@ -12,4 +12,6 @@ WHERE id = :id
   AND scheduled_time <= NOW()
   AND attempts < max_retries
   AND (lease_expires_at IS NULL OR lease_expires_at <= NOW())
-RETURNING *;
+RETURNING *,
+          (scheduled_time <= NOW()) AS due_now,
+          (lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL AND lease_expires_at > NOW()) AS lease_active;

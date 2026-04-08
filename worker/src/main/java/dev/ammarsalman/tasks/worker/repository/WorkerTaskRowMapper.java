@@ -40,7 +40,9 @@ final class WorkerTaskRowMapper implements RowMapper<WorkerTaskRecord> {
                 readInstant(resultSet, "created_at"),
                 readInstant(resultSet, "updated_at"),
                 readInstant(resultSet, "started_at"),
-                readInstant(resultSet, "finished_at"));
+                readInstant(resultSet, "finished_at"),
+                resultSet.getBoolean("due_now"),
+                resultSet.getBoolean("lease_active"));
     }
 
     private JsonNode readJson(ResultSet resultSet, String columnName) throws SQLException {

@@ -5,4 +5,6 @@ WHERE id = :id
   AND status = 'RUNNING'
   AND lease_owner = :lease_owner
   AND lease_expires_at > NOW()
-RETURNING *;
+RETURNING *,
+          (scheduled_time <= NOW()) AS due_now,
+          (lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL AND lease_expires_at > NOW()) AS lease_active;
