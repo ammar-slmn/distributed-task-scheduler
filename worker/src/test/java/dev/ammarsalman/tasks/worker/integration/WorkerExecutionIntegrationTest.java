@@ -98,7 +98,6 @@ class WorkerExecutionIntegrationTest {
         registry.add("RETRY_BACKOFF_MULTIPLIER", () -> "2.0");
         registry.add("RETRY_BACKOFF_MAX_MS", () -> "60000");
         registry.add("RETRY_BACKOFF_JITTER_ENABLED", () -> "false");
-        registry.add("tasks.worker.smoke.enabled", () -> "false");
     }
 
     @BeforeAll

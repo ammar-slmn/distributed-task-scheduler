@@ -1,0 +1,6 @@
+ALTER TABLE tasks
+    ALTER COLUMN dead_reason TYPE VARCHAR(64);
+
+UPDATE tasks
+SET dead_reason = 'MAX_RETRIES_EXHAUSTED_NO_ACTIVE_LEASE'
+WHERE dead_reason = 'ORPHAN_EXHAUSTED';

@@ -28,12 +28,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.stereotype.Service;
 
 @Service
-@ConditionalOnProperty(prefix = "tasks.worker.smoke", name = "enabled", havingValue = "false", matchIfMissing = true)
 public class WorkerExecutionService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(WorkerExecutionService.class);

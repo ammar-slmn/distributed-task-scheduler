@@ -19,10 +19,16 @@ public class ReaperRecoveryRepository {
     private static final String FIND_EXPIRED_LEASE_DEAD_CANDIDATES_SQL = loadSql("db/queries/scheduler/task_find_expired_lease_dead_candidates.sql");
     private static final String RECOVER_EXPIRED_LEASE_TO_DEAD_SQL = loadSql("db/queries/scheduler/task_recover_expired_lease_to_dead.sql");
     private static final String FIND_PENDING_EXPIRED_LEASE_DEAD_SIDE_EFFECTS_SQL = loadSql("db/queries/scheduler/task_find_pending_expired_lease_dead_side_effects.sql");
+    private static final String FIND_STALE_DISPATCH_CANDIDATES_SQL = loadSql("db/queries/scheduler/task_find_stale_dispatch_candidates.sql");
+    private static final String REFRESH_STALE_DISPATCH_SQL = loadSql("db/queries/scheduler/task_refresh_stale_dispatch.sql");
+    private static final String FIND_ORPHAN_EXHAUSTED_CANDIDATES_SQL = loadSql("db/queries/scheduler/task_find_orphan_exhausted_candidates.sql");
+    private static final String RECOVER_ORPHAN_EXHAUSTED_TO_DEAD_SQL = loadSql("db/queries/scheduler/task_recover_orphan_exhausted_to_dead.sql");
+    private static final String FIND_PENDING_ORPHAN_EXHAUSTED_DEAD_SIDE_EFFECTS_SQL = loadSql("db/queries/scheduler/task_find_pending_orphan_exhausted_dead_side_effects.sql");
     private static final String CLEAR_DEAD_SIDE_EFFECTS_PENDING_SQL = loadSql("db/queries/scheduler/task_clear_dead_side_effects_pending.sql");
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
     private final ReaperRecoverableTaskRowMapper rowMapper = new ReaperRecoverableTaskRowMapper();
+    private final StaleDispatchRecoverableTaskRowMapper staleDispatchRowMapper = new StaleDispatchRecoverableTaskRowMapper();
 
     public ReaperRecoveryRepository(NamedParameterJdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
@@ -70,6 +76,53 @@ public class ReaperRecoveryRepository {
     public List<ReaperRecoverableTaskRecord> findPendingExpiredLeaseDeadSideEffects(int batchSize) {
         return jdbcTemplate.query(
                 FIND_PENDING_EXPIRED_LEASE_DEAD_SIDE_EFFECTS_SQL,
+                new MapSqlParameterSource("batch_size", batchSize),
+                rowMapper);
+    }
+
+    public List<StaleDispatchRecoverableTaskRecord> findStaleDispatchCandidates(int batchSize, java.time.Instant cutoff) {
+        return jdbcTemplate.query(
+                FIND_STALE_DISPATCH_CANDIDATES_SQL,
+                new MapSqlParameterSource()
+                        .addValue("batch_size", batchSize)
+                        .addValue("cutoff", java.sql.Timestamp.from(cutoff)),
+                staleDispatchRowMapper);
+    }
+
+    @Transactional
+    public java.util.Optional<StaleDispatchRecoverableTaskRecord> refreshStaleDispatch(long taskId, java.time.Instant cutoff) {
+        return jdbcTemplate.query(
+                        REFRESH_STALE_DISPATCH_SQL,
+                        new MapSqlParameterSource()
+                                .addValue("id", taskId)
+                                .addValue("cutoff", java.sql.Timestamp.from(cutoff)),
+                        staleDispatchRowMapper)
+                .stream()
+                .findFirst();
+    }
+
+    public List<ReaperRecoverableTaskRecord> findOrphanExhaustedCandidates(int batchSize) {
+        return jdbcTemplate.query(
+                FIND_ORPHAN_EXHAUSTED_CANDIDATES_SQL,
+                new MapSqlParameterSource("batch_size", batchSize),
+                rowMapper);
+    }
+
+    @Transactional
+    public java.util.Optional<ReaperRecoverableTaskRecord> recoverOrphanExhaustedToDead(long taskId, String lastError) {
+        return jdbcTemplate.query(
+                        RECOVER_ORPHAN_EXHAUSTED_TO_DEAD_SQL,
+                        new MapSqlParameterSource()
+                                .addValue("id", taskId)
+                                .addValue("last_error", lastError),
+                        rowMapper)
+                .stream()
+                .findFirst();
+    }
+
+    public List<ReaperRecoverableTaskRecord> findPendingOrphanExhaustedDeadSideEffects(int batchSize) {
+        return jdbcTemplate.query(
+                FIND_PENDING_ORPHAN_EXHAUSTED_DEAD_SIDE_EFFECTS_SQL,
                 new MapSqlParameterSource("batch_size", batchSize),
                 rowMapper);
     }

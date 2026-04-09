@@ -33,8 +33,6 @@ tasks:
     backoff-jitter-enabled: ${RETRY_BACKOFF_JITTER_ENABLED}
   worker:
     max-handler-runtime-ms: ${WORKER_MAX_HANDLER_RUNTIME_MS}
-    smoke:
-      enabled: ${TASKS_WORKER_SMOKE_ENABLED:false}
   database:
     host: ${DB_HOST}
     port: ${DB_PORT}

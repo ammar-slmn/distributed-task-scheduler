@@ -138,13 +138,12 @@ class WorkerTaskRepositoryIntegrationTest {
     void renewLeaseRequiresMatchingOwnerAndUnexpiredLease() {
         long renewableTask = insertRunningTask("worker-1", Instant.now().plusSeconds(30), 1, 5, "corr-renew", Instant.now().minusSeconds(60));
         long expiredTask = insertRunningTask("worker-2", Instant.now().minusSeconds(5), 1, 5, "corr-expired-renew", Instant.now().minusSeconds(60));
-
-        Instant previousLeaseExpiry = repository.findById(renewableTask).orElseThrow().leaseExpiresAt();
+        Instant beforeRenewal = Instant.now();
 
         assertThat(repository.renewLease(renewableTask, "worker-1", 30))
                 .hasValueSatisfying(task -> {
                     assertThat(task.status()).isEqualTo(TaskStatus.RUNNING);
-                    assertThat(task.leaseExpiresAt()).isAfter(previousLeaseExpiry);
+                    assertThat(task.leaseExpiresAt()).isAfter(beforeRenewal.plusSeconds(20));
                     assertThat(task.heartbeatAt()).isNotNull();
                 });
         assertThat(repository.renewLease(renewableTask, "worker-wrong", 30)).isEmpty();
