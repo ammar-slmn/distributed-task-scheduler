@@ -22,10 +22,68 @@ class SchedulerPropertiesValidationUnitTest {
                         "tasks.mode=HYBRID_LEASED",
                         "tasks.dispatch-interval-seconds=5",
                         "tasks.dispatch-timeout-seconds=60",
+                        "tasks.reaper-interval-seconds=10",
+                        "tasks.retry.backoff-base-ms=1000",
+                        "tasks.retry.backoff-multiplier=2.0",
+                        "tasks.retry.backoff-max-ms=60000",
+                        "tasks.retry.backoff-jitter-enabled=false")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure()).hasRootCauseInstanceOf(BindValidationException.class);
+                });
+    }
+
+    @Test
+    void failsBindingWhenRetryBackoffIsMissing() {
+        contextRunner.withPropertyValues(
+                        "tasks.mode=HYBRID_LEASED",
+                        "tasks.claim-batch-size=10",
+                        "tasks.dispatch-interval-seconds=5",
+                        "tasks.dispatch-timeout-seconds=60",
                         "tasks.reaper-interval-seconds=10")
                 .run(context -> {
                     assertThat(context).hasFailed();
                     assertThat(context.getStartupFailure()).hasRootCauseInstanceOf(BindValidationException.class);
+                });
+    }
+
+    @Test
+    void failsBindingWhenRetryJitterIsEnabled() {
+        contextRunner.withPropertyValues(
+                        "tasks.mode=HYBRID_LEASED",
+                        "tasks.claim-batch-size=10",
+                        "tasks.dispatch-interval-seconds=5",
+                        "tasks.dispatch-timeout-seconds=60",
+                        "tasks.reaper-interval-seconds=10",
+                        "tasks.retry.backoff-base-ms=1000",
+                        "tasks.retry.backoff-multiplier=2.0",
+                        "tasks.retry.backoff-max-ms=60000",
+                        "tasks.retry.backoff-jitter-enabled=true")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure()).hasRootCauseInstanceOf(BindValidationException.class);
+                });
+    }
+
+    @Test
+    void bindsRetryPropertiesWhenConfigurationIsValid() {
+        contextRunner.withPropertyValues(
+                        "tasks.mode=HYBRID_LEASED",
+                        "tasks.claim-batch-size=10",
+                        "tasks.dispatch-interval-seconds=5",
+                        "tasks.dispatch-timeout-seconds=60",
+                        "tasks.reaper-interval-seconds=10",
+                        "tasks.retry.backoff-base-ms=1000",
+                        "tasks.retry.backoff-multiplier=2.0",
+                        "tasks.retry.backoff-max-ms=60000",
+                        "tasks.retry.backoff-jitter-enabled=false")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    SchedulerProperties properties = context.getBean(SchedulerProperties.class);
+                    assertThat(properties.getRetry().getBackoffBaseMs()).isEqualTo(1000);
+                    assertThat(properties.getRetry().getBackoffMultiplier()).isEqualTo(2.0);
+                    assertThat(properties.getRetry().getBackoffMaxMs()).isEqualTo(60000);
+                    assertThat(properties.getRetry().getBackoffJitterEnabled()).isFalse();
                 });
     }
 

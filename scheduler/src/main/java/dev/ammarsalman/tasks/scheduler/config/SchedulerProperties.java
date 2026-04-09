@@ -3,6 +3,8 @@ package dev.ammarsalman.tasks.scheduler.config;
 import dev.ammarsalman.tasks.common.ExecutionMode;
 import dev.ammarsalman.tasks.common.config.DatabaseProperties;
 import dev.ammarsalman.tasks.common.config.KafkaProperties;
+import dev.ammarsalman.tasks.common.config.RetryProperties;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -12,8 +14,14 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties(prefix = "tasks")
 public class SchedulerProperties {
 
+    @Valid
     private final DatabaseProperties database = new DatabaseProperties();
+
+    @Valid
     private final KafkaProperties kafka = new KafkaProperties();
+
+    @Valid
+    private final RetryProperties retry = new RetryProperties();
 
     @NotNull
     private ExecutionMode mode;
@@ -40,6 +48,10 @@ public class SchedulerProperties {
 
     public KafkaProperties getKafka() {
         return kafka;
+    }
+
+    public RetryProperties getRetry() {
+        return retry;
     }
 
     public ExecutionMode getMode() {
