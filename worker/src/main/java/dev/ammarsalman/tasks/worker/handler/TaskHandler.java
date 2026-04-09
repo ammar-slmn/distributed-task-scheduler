@@ -1,7 +1,9 @@
 package dev.ammarsalman.tasks.worker.handler;
 
+import com.fasterxml.jackson.databind.JsonNode;
+
 @FunctionalInterface
 public interface TaskHandler {
 
-    void handle(String payload);
+    JsonNode execute(JsonNode payload) throws Exception;
 }

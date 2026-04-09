@@ -26,9 +26,13 @@ tasks:
   lease-duration-seconds: ${LEASE_DURATION_SECONDS}
   lease-renew-seconds: ${LEASE_RENEW_SECONDS}
   max-retries-default: ${MAX_RETRIES_DEFAULT}
+  retry:
+    backoff-base-ms: ${RETRY_BACKOFF_BASE_MS}
+    backoff-multiplier: ${RETRY_BACKOFF_MULTIPLIER}
+    backoff-max-ms: ${RETRY_BACKOFF_MAX_MS}
+    backoff-jitter-enabled: ${RETRY_BACKOFF_JITTER_ENABLED}
   worker:
-    smoke:
-      enabled: ${TASKS_WORKER_SMOKE_ENABLED:false}
+    max-handler-runtime-ms: ${WORKER_MAX_HANDLER_RUNTIME_MS}
   database:
     host: ${DB_HOST}
     port: ${DB_PORT}

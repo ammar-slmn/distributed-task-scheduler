@@ -166,6 +166,48 @@ class TaskApiPublishFailureIntegrationTest {
         assertThat(persisted.get("dispatched_at")).isNull();
     }
 
+    @Test
+    void readyPublishFollowedByAuthoritativeWorkerProgressReturnsCreatedRunningRepresentation() {
+        String correlationId = "corr-ready-worker-race-" + UUID.randomUUID();
+
+        doAnswer(invocation -> {
+            ReadyTaskMessage message = invocation.getArgument(0);
+            int updated = jdbcTemplate.update(
+                    """
+                    UPDATE tasks
+                    SET status = 'RUNNING',
+                        attempts = 1,
+                        lease_owner = 'worker-1',
+                        lease_expires_at = NOW() + INTERVAL '30 seconds',
+                        heartbeat_at = NOW(),
+                        started_at = NOW(),
+                        dispatched_at = NULL,
+                        updated_at = NOW()
+                    WHERE id = ?
+                    """,
+                    message.taskId());
+            assertThat(updated).isEqualTo(1);
+            return null;
+        }).when(readyTaskPublisher).publish(any());
+
+        ResponseEntity<TaskView> response = submitTask(correlationId, "idem-ready-worker-race-" + UUID.randomUUID());
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().status()).isEqualTo(TaskStatus.RUNNING);
+        assertThat(response.getBody().attempts()).isEqualTo(1);
+        assertThat(response.getBody().dispatchedAt()).isNull();
+        assertThat(response.getBody().startedAt()).isNotNull();
+
+        Map<String, Object> persisted = jdbcTemplate.queryForMap(
+                "SELECT status, attempts, dispatched_at, lease_owner FROM tasks WHERE id = ?",
+                response.getBody().id());
+        assertThat(persisted.get("status")).isEqualTo("RUNNING");
+        assertThat(((Number) persisted.get("attempts")).intValue()).isEqualTo(1);
+        assertThat(persisted.get("dispatched_at")).isNull();
+        assertThat(persisted.get("lease_owner")).isEqualTo("worker-1");
+    }
+
     private ResponseEntity<TaskView> submitTask(String correlationId, String idempotencyKey) {
         SubmitTaskRequest request = new SubmitTaskRequest(
                 "sleep",

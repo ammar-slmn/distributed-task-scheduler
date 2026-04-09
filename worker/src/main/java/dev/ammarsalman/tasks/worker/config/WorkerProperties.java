@@ -3,6 +3,9 @@ package dev.ammarsalman.tasks.worker.config;
 import dev.ammarsalman.tasks.common.ExecutionMode;
 import dev.ammarsalman.tasks.common.config.DatabaseProperties;
 import dev.ammarsalman.tasks.common.config.KafkaProperties;
+import dev.ammarsalman.tasks.common.config.RetryProperties;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -13,8 +16,19 @@ import org.springframework.validation.annotation.Validated;
 @ConfigurationProperties(prefix = "tasks")
 public class WorkerProperties {
 
+    private static final int POLL_INTERVAL_SAFETY_MARGIN_MS = 60_000;
+
+    @Valid
     private final DatabaseProperties database = new DatabaseProperties();
+
+    @Valid
     private final KafkaProperties kafka = new KafkaProperties();
+
+    @Valid
+    private final RetryProperties retry = new RetryProperties();
+
+    @Valid
+    private final WorkerRuntimeProperties worker = new WorkerRuntimeProperties();
 
     @NotNull
     private ExecutionMode mode;
@@ -37,6 +51,14 @@ public class WorkerProperties {
 
     public KafkaProperties getKafka() {
         return kafka;
+    }
+
+    public RetryProperties getRetry() {
+        return retry;
+    }
+
+    public WorkerRuntimeProperties getWorker() {
+        return worker;
     }
 
     public ExecutionMode getMode() {
@@ -69,5 +91,28 @@ public class WorkerProperties {
 
     public void setMaxRetriesDefault(Integer maxRetriesDefault) {
         this.maxRetriesDefault = maxRetriesDefault;
+    }
+
+    @AssertTrue(message = "MODE=KAFKA_ONLY_B2 is not supported by worker until Phase 7")
+    boolean isModeSupportedForCurrentPhase() {
+        return mode == null || mode != ExecutionMode.KAFKA_ONLY_B2;
+    }
+
+    @AssertTrue(message = "tasks.worker.max-handler-runtime-ms must be less than or equal to tasks.kafka.max-poll-interval-ms - 60000")
+    boolean isMaxHandlerRuntimeWithinKafkaPollIntervalBudget() {
+        if (worker.getMaxHandlerRuntimeMs() == null || kafka.getMaxPollIntervalMs() == null) {
+            return false;
+        }
+
+        return worker.getMaxHandlerRuntimeMs() <= kafka.getMaxPollIntervalMs() - POLL_INTERVAL_SAFETY_MARGIN_MS;
+    }
+
+    @AssertTrue(message = "tasks.lease-renew-seconds must be less than tasks.lease-duration-seconds")
+    boolean isLeaseRenewIntervalShorterThanLeaseDuration() {
+        if (leaseDurationSeconds == null || leaseRenewSeconds == null) {
+            return true;
+        }
+
+        return leaseRenewSeconds < leaseDurationSeconds;
     }
 }

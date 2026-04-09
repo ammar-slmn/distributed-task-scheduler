@@ -62,6 +62,14 @@ final class ImmediateTaskDispatcher {
             return currentTask;
         }
 
+        if (currentTask.status() == TaskStatus.RUNNING || currentTask.status() == TaskStatus.SUCCEEDED || currentTask.status() == TaskStatus.RETRYING || isWorkerOwnedDeadState(currentTask)) {
+            return currentTask;
+        }
+
         throw new IllegalStateException("Ready publish succeeded but dispatched_at update failed for task %d".formatted(taskId));
+    }
+
+    private boolean isWorkerOwnedDeadState(StoredTaskRecord currentTask) {
+        return currentTask.status() == TaskStatus.DEAD && currentTask.deadReason() != null && currentTask.deadReason() != DeadReason.CANCELLED;
     }
 }

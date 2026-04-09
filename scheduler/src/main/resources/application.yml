@@ -27,6 +27,11 @@ tasks:
   dispatch-interval-seconds: ${DISPATCH_INTERVAL_SECONDS}
   dispatch-timeout-seconds: ${DISPATCH_TIMEOUT_SECONDS}
   reaper-interval-seconds: ${REAPER_INTERVAL_SECONDS}
+  retry:
+    backoff-base-ms: ${RETRY_BACKOFF_BASE_MS}
+    backoff-multiplier: ${RETRY_BACKOFF_MULTIPLIER}
+    backoff-max-ms: ${RETRY_BACKOFF_MAX_MS}
+    backoff-jitter-enabled: ${RETRY_BACKOFF_JITTER_ENABLED}
   database:
     host: ${DB_HOST}
     port: ${DB_PORT}
