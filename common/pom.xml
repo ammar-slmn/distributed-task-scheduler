@@ -14,6 +14,10 @@
     <name>common</name>
     <description>Shared contracts and configuration constants</description>
 
+    <properties>
+        <mockitoAgentArgLine>"-javaagent:${session.localRepository.basedir}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar"</mockitoAgentArgLine>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>org.springframework.boot</groupId>

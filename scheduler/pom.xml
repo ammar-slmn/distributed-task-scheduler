@@ -14,6 +14,10 @@
     <name>scheduler</name>
     <description>Task dispatch and reaper service</description>
 
+    <properties>
+        <mockitoAgentArgLine>"-javaagent:${session.localRepository.basedir}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar"</mockitoAgentArgLine>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>dev.ammarsalman.tasks</groupId>
