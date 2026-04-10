@@ -20,11 +20,14 @@ import dev.ammarsalman.tasks.common.message.TaskDlqMessage;
 import dev.ammarsalman.tasks.common.message.TaskEventMessage;
 import dev.ammarsalman.tasks.common.retry.RetryBackoffCalculator;
 import dev.ammarsalman.tasks.worker.config.WorkerProperties;
+import dev.ammarsalman.tasks.worker.finalise.WorkerOutcomeHandler;
 import dev.ammarsalman.tasks.worker.handler.InvalidTaskContractException;
 import dev.ammarsalman.tasks.worker.handler.TaskHandler;
 import dev.ammarsalman.tasks.worker.handler.TaskHandlerRegistry;
+import dev.ammarsalman.tasks.worker.kafka.WorkerRuntimeSideEffectPublisher;
 import dev.ammarsalman.tasks.worker.kafka.WorkerTaskDlqPublisher;
 import dev.ammarsalman.tasks.worker.kafka.WorkerTaskEventPublisher;
+import dev.ammarsalman.tasks.worker.lease.HybridLeaseManager;
 import dev.ammarsalman.tasks.worker.repository.WorkerTaskRecord;
 import dev.ammarsalman.tasks.worker.repository.WorkerTaskRepository;
 import java.time.Clock;
@@ -1009,16 +1012,14 @@ class WorkerExecutionServiceUnitTest {
         try {
             WorkerProperties workerProperties = workerProperties(1, 5);
             Clock advancingClock = advancingClock(clock.instant(), Duration.ofMillis(10));
-            WorkerExecutionService service = new WorkerExecutionService(
+            WorkerExecutionService service = newService(
                     repository,
                     taskHandlerRegistry,
                     eventPublisher,
                     dlqPublisher,
-                    workerProperties,
-                    new RetryBackoffCalculator(workerProperties.getRetry()),
                     executorService,
-                    advancingClock,
-                    "worker-1");
+                    workerProperties,
+                    advancingClock);
 
             WorkerTaskRecord queuedTask = task(104L, TaskStatus.QUEUED, 0, null, null, null, null, null, "corr-timeout");
             WorkerTaskRecord runningTask = task(104L, TaskStatus.RUNNING, 1, "worker-1", clock.instant().plusSeconds(30), clock.instant(), clock.instant(), null, "corr-timeout");
@@ -1092,16 +1093,39 @@ class WorkerExecutionServiceUnitTest {
             WorkerTaskDlqPublisher dlqPublisher,
             ExecutorService executorService,
             WorkerProperties workerProperties) {
-        return new WorkerExecutionService(
-                repository,
+        return newService(repository, taskHandlerRegistry, eventPublisher, dlqPublisher, executorService, workerProperties, clock);
+    }
+
+    private WorkerExecutionService newService(
+            WorkerTaskRepository repository,
+            TaskHandlerRegistry taskHandlerRegistry,
+            WorkerTaskEventPublisher eventPublisher,
+            WorkerTaskDlqPublisher dlqPublisher,
+            ExecutorService executorService,
+            WorkerProperties workerProperties,
+            Clock executionClock) {
+        WorkerTaskClassifier classifier = new WorkerTaskClassifier(repository);
+        HybridLeaseManager leaseManager = new HybridLeaseManager(repository, workerProperties, "worker-1");
+        WorkerRuntimeSideEffectPublisher sideEffectPublisher = new WorkerRuntimeSideEffectPublisher(eventPublisher, dlqPublisher, executionClock);
+        TaskExecutionRunner taskExecutionRunner = new TaskExecutionRunner(
                 taskHandlerRegistry,
-                eventPublisher,
-                dlqPublisher,
-                workerProperties,
-                new RetryBackoffCalculator(workerProperties.getRetry()),
                 executorService,
-                clock,
-                "worker-1");
+                workerProperties,
+                leaseManager,
+                executionClock);
+        WorkerOutcomeHandler outcomeHandler = new WorkerOutcomeHandler(
+                repository,
+                classifier,
+                sideEffectPublisher,
+                new RetryBackoffCalculator(workerProperties.getRetry()),
+                leaseManager);
+        WorkerReadyTaskProcessor processor = new WorkerReadyTaskProcessor(
+                classifier,
+                leaseManager,
+                sideEffectPublisher,
+                taskExecutionRunner,
+                outcomeHandler);
+        return new WorkerExecutionService(processor);
     }
 
     private Clock advancingClock(Instant start, Duration increment) {

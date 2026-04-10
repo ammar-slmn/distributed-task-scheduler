@@ -1,7 +1,8 @@
-package dev.ammarsalman.tasks.worker.execution;
+package dev.ammarsalman.tasks.worker.consumer;
 
 import dev.ammarsalman.tasks.common.TopicNames;
 import dev.ammarsalman.tasks.common.message.ReadyTaskMessage;
+import dev.ammarsalman.tasks.worker.execution.WorkerExecutionService;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.stereotype.Component;
