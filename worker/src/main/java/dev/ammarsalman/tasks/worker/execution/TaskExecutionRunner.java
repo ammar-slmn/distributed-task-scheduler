@@ -53,7 +53,12 @@ public class TaskExecutionRunner {
         }
 
         Future<JsonNode> executionFuture = taskHandlerExecutor.submit(() -> handler.execute(task.payload()));
-        return awaitExecutionResult(task, executionFuture);
+        try {
+            return awaitExecutionResult(task, executionFuture);
+        } catch (InterruptedException exception) {
+            executionFuture.cancel(true);
+            throw exception;
+        }
     }
 
     private TaskExecutionOutcome awaitExecutionResult(WorkerTaskRecord task, Future<JsonNode> executionFuture) throws InterruptedException {

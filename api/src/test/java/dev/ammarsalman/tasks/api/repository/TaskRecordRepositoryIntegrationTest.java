@@ -37,7 +37,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-@JdbcTest
+@JdbcTest(properties = "spring.flyway.enabled=false")
 @Testcontainers(disabledWithoutDocker = true)
 @Import(TaskRecordRepository.class)
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
