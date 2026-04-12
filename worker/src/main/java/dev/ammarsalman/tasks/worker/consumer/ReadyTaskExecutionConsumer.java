@@ -5,9 +5,7 @@ import dev.ammarsalman.tasks.common.message.ReadyTaskMessage;
 import dev.ammarsalman.tasks.worker.execution.WorkerExecutionService;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.support.Acknowledgment;
-import org.springframework.stereotype.Component;
 
-@Component
 public class ReadyTaskExecutionConsumer {
 
     private final WorkerExecutionService workerExecutionService;

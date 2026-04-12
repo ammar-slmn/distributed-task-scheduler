@@ -2,6 +2,7 @@ package dev.ammarsalman.tasks.worker.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.validation.ValidationAutoConfiguration;
@@ -9,8 +10,6 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.context.properties.bind.validation.BindValidationException;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
-
-import java.util.List;
 
 class WorkerPropertiesValidationUnitTest {
 
@@ -28,11 +27,42 @@ class WorkerPropertiesValidationUnitTest {
     }
 
     @Test
-    void failsBindingWhenModeIsKafkaOnlyB2ForCurrentWorkerPhase() {
-        contextRunner.withPropertyValues(validPropertiesWithout("tasks.mode=HYBRID_LEASED", "tasks.mode=KAFKA_ONLY_B2"))
+    void failsBindingWhenLeaseRenewIntervalIsMissingInHybridMode() {
+        contextRunner.withPropertyValues(validPropertiesWithout("tasks.lease-renew-seconds=10"))
                 .run(context -> {
                     assertThat(context).hasFailed();
                     assertThat(context.getStartupFailure()).hasRootCauseInstanceOf(BindValidationException.class);
+                });
+    }
+
+    @Test
+    void failsBindingWhenMaxHandlerRuntimeIsMissingInHybridMode() {
+        contextRunner.withPropertyValues(validPropertiesWithout("tasks.worker.max-handler-runtime-ms=240000"))
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure()).hasRootCauseInstanceOf(BindValidationException.class);
+                });
+    }
+
+    @Test
+    void bindsWhenModeIsKafkaOnlyB2WithoutHybridOnlyFields() {
+        contextRunner.withPropertyValues(
+                        validPropertiesWithout(
+                                new String[] {
+                                        "tasks.mode=HYBRID_LEASED",
+                                        "tasks.lease-duration-seconds=30",
+                                        "tasks.lease-renew-seconds=10",
+                                        "tasks.worker.max-handler-runtime-ms=240000"
+                                },
+                                "tasks.mode=KAFKA_ONLY_B2"))
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+
+                    WorkerProperties properties = context.getBean(WorkerProperties.class);
+                    assertThat(properties.getMode()).isEqualTo(dev.ammarsalman.tasks.common.ExecutionMode.KAFKA_ONLY_B2);
+                    assertThat(properties.getLeaseDurationSeconds()).isNull();
+                    assertThat(properties.getLeaseRenewSeconds()).isNull();
+                    assertThat(properties.getWorker().getMaxHandlerRuntimeMs()).isNull();
                 });
     }
 
@@ -119,14 +149,18 @@ class WorkerPropertiesValidationUnitTest {
         };
     }
 
-    private String[] validPropertiesWithout(String removedProperty) {
-        return validPropertiesWithout(removedProperty, null);
+    private String[] validPropertiesWithout(String... removedProperties) {
+        return validPropertiesWithout(removedProperties, null);
     }
 
     private String[] validPropertiesWithout(String removedProperty, String replacementProperty) {
+        return validPropertiesWithout(new String[] {removedProperty}, replacementProperty);
+    }
+
+    private String[] validPropertiesWithout(String[] removedProperties, String replacementProperty) {
         List<String> properties = new java.util.ArrayList<>();
         for (String property : validProperties()) {
-            if (!property.equals(removedProperty)) {
+            if (!java.util.Arrays.asList(removedProperties).contains(property)) {
                 properties.add(property);
             }
         }

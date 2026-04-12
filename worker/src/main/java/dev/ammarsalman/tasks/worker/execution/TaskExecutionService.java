@@ -1,6 +1,7 @@
 package dev.ammarsalman.tasks.worker.execution;
 
 import dev.ammarsalman.tasks.worker.config.WorkerProperties;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -18,9 +19,10 @@ public class TaskExecutionService {
 
     @GetMapping("/status")
     public Map<String, Object> status() {
-        return Map.of(
-                "leaseDurationSeconds", workerProperties.getLeaseDurationSeconds(),
-                "leaseRenewSeconds", workerProperties.getLeaseRenewSeconds(),
-                "maxRetriesDefault", workerProperties.getMaxRetriesDefault());
+        Map<String, Object> status = new LinkedHashMap<>();
+        status.put("leaseDurationSeconds", workerProperties.getLeaseDurationSeconds());
+        status.put("leaseRenewSeconds", workerProperties.getLeaseRenewSeconds());
+        status.put("maxRetriesDefault", workerProperties.getMaxRetriesDefault());
+        return status;
     }
 }
