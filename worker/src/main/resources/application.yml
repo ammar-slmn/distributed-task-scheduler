@@ -23,8 +23,8 @@ management:
 
 tasks:
   mode: ${MODE}
-  lease-duration-seconds: ${LEASE_DURATION_SECONDS}
-  lease-renew-seconds: ${LEASE_RENEW_SECONDS}
+  lease-duration-seconds: ${LEASE_DURATION_SECONDS:}
+  lease-renew-seconds: ${LEASE_RENEW_SECONDS:}
   max-retries-default: ${MAX_RETRIES_DEFAULT}
   retry:
     backoff-base-ms: ${RETRY_BACKOFF_BASE_MS}
@@ -32,7 +32,7 @@ tasks:
     backoff-max-ms: ${RETRY_BACKOFF_MAX_MS}
     backoff-jitter-enabled: ${RETRY_BACKOFF_JITTER_ENABLED}
   worker:
-    max-handler-runtime-ms: ${WORKER_MAX_HANDLER_RUNTIME_MS}
+    max-handler-runtime-ms: ${WORKER_MAX_HANDLER_RUNTIME_MS:}
   database:
     host: ${DB_HOST}
     port: ${DB_PORT}

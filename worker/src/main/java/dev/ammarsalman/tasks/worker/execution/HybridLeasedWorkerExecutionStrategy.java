@@ -9,12 +9,10 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.support.Acknowledgment;
-import org.springframework.stereotype.Component;
 
-@Component
-public class WorkerReadyTaskProcessor {
+public class HybridLeasedWorkerExecutionStrategy implements WorkerModeExecutionStrategy {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(WorkerReadyTaskProcessor.class);
+    private static final Logger LOGGER = LoggerFactory.getLogger(HybridLeasedWorkerExecutionStrategy.class);
 
     private final WorkerTaskClassifier workerTaskClassifier;
     private final HybridLeaseManager hybridLeaseManager;
@@ -22,12 +20,13 @@ public class WorkerReadyTaskProcessor {
     private final TaskExecutionRunner taskExecutionRunner;
     private final WorkerOutcomeHandler workerOutcomeHandler;
 
-    public WorkerReadyTaskProcessor(
+    public HybridLeasedWorkerExecutionStrategy(
             WorkerTaskClassifier workerTaskClassifier,
             HybridLeaseManager hybridLeaseManager,
             WorkerRuntimeSideEffectPublisher sideEffectPublisher,
             TaskExecutionRunner taskExecutionRunner,
-            WorkerOutcomeHandler workerOutcomeHandler) {
+            WorkerOutcomeHandler workerOutcomeHandler
+    ) {
         this.workerTaskClassifier = workerTaskClassifier;
         this.hybridLeaseManager = hybridLeaseManager;
         this.sideEffectPublisher = sideEffectPublisher;
@@ -35,6 +34,7 @@ public class WorkerReadyTaskProcessor {
         this.workerOutcomeHandler = workerOutcomeHandler;
     }
 
+    @Override
     public void process(ReadyTaskMessage message, Acknowledgment acknowledgment) {
         WorkerRecordDecision initialDecision = workerTaskClassifier.loadAndClassify(message.taskId());
 

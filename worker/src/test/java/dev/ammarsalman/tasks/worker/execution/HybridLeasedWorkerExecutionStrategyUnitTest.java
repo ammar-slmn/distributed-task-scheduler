@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.kafka.support.Acknowledgment;
 import com.fasterxml.jackson.databind.JsonNode;
 
-class WorkerReadyTaskProcessorUnitTest {
+class HybridLeasedWorkerExecutionStrategyUnitTest {
 
     @AfterEach
     void clearInterruptStatus() {
@@ -43,7 +43,7 @@ class WorkerReadyTaskProcessorUnitTest {
         when(hybridLeaseManager.acquire(88L)).thenReturn(Optional.of(runningTask));
         when(taskExecutionRunner.execute(runningTask)).thenThrow(new InterruptedException("worker interrupted"));
 
-        WorkerReadyTaskProcessor processor = new WorkerReadyTaskProcessor(
+        HybridLeasedWorkerExecutionStrategy strategy = new HybridLeasedWorkerExecutionStrategy(
                 workerTaskClassifier,
                 hybridLeaseManager,
                 sideEffectPublisher,
@@ -52,7 +52,7 @@ class WorkerReadyTaskProcessorUnitTest {
         );
 
         assertThatExceptionOfType(IllegalStateException.class)
-                .isThrownBy(() -> processor.process(
+                .isThrownBy(() -> strategy.process(
                         new ReadyTaskMessage(88L, "sleep", "corr-interrupt", Instant.parse("2026-04-10T10:00:00Z")),
                         acknowledgment)
                 ).withCauseInstanceOf(InterruptedException.class);

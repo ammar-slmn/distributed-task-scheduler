@@ -33,11 +33,9 @@ public class WorkerProperties {
     @NotNull
     private ExecutionMode mode;
 
-    @NotNull
     @Positive
     private Integer leaseDurationSeconds;
 
-    @NotNull
     @Positive
     private Integer leaseRenewSeconds;
 
@@ -93,13 +91,27 @@ public class WorkerProperties {
         this.maxRetriesDefault = maxRetriesDefault;
     }
 
-    @AssertTrue(message = "MODE=KAFKA_ONLY_B2 is not supported by worker until Phase 7")
-    boolean isModeSupportedForCurrentPhase() {
-        return mode == null || mode != ExecutionMode.KAFKA_ONLY_B2;
+    @AssertTrue(message = "tasks.lease-duration-seconds must be configured in HYBRID_LEASED mode")
+    boolean isLeaseDurationConfiguredForHybridMode() {
+        return !isHybridLeasedMode() || leaseDurationSeconds != null;
+    }
+
+    @AssertTrue(message = "tasks.lease-renew-seconds must be configured in HYBRID_LEASED mode")
+    boolean isLeaseRenewConfiguredForHybridMode() {
+        return !isHybridLeasedMode() || leaseRenewSeconds != null;
+    }
+
+    @AssertTrue(message = "tasks.worker.max-handler-runtime-ms must be configured in HYBRID_LEASED mode")
+    boolean isMaxHandlerRuntimeConfiguredForHybridMode() {
+        return !isHybridLeasedMode() || worker.getMaxHandlerRuntimeMs() != null;
     }
 
     @AssertTrue(message = "tasks.worker.max-handler-runtime-ms must be less than or equal to tasks.kafka.max-poll-interval-ms - 60000")
     boolean isMaxHandlerRuntimeWithinKafkaPollIntervalBudget() {
+        if (!isHybridLeasedMode()) {
+            return true;
+        }
+
         if (worker.getMaxHandlerRuntimeMs() == null || kafka.getMaxPollIntervalMs() == null) {
             return false;
         }
@@ -109,10 +121,18 @@ public class WorkerProperties {
 
     @AssertTrue(message = "tasks.lease-renew-seconds must be less than tasks.lease-duration-seconds")
     boolean isLeaseRenewIntervalShorterThanLeaseDuration() {
+        if (!isHybridLeasedMode()) {
+            return true;
+        }
+
         if (leaseDurationSeconds == null || leaseRenewSeconds == null) {
             return true;
         }
 
         return leaseRenewSeconds < leaseDurationSeconds;
+    }
+
+    private boolean isHybridLeasedMode() {
+        return mode == ExecutionMode.HYBRID_LEASED;
     }
 }

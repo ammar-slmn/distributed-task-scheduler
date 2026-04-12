@@ -1119,7 +1119,7 @@ class WorkerExecutionServiceUnitTest {
                 sideEffectPublisher,
                 new RetryBackoffCalculator(workerProperties.getRetry()),
                 leaseManager);
-        WorkerReadyTaskProcessor processor = new WorkerReadyTaskProcessor(
+        HybridLeasedWorkerExecutionStrategy processor = new HybridLeasedWorkerExecutionStrategy(
                 classifier,
                 leaseManager,
                 sideEffectPublisher,

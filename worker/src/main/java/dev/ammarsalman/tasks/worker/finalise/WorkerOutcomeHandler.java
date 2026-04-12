@@ -14,9 +14,7 @@ import dev.ammarsalman.tasks.common.retry.RetryBackoffCalculator;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
 
-@Component
 public class WorkerOutcomeHandler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(WorkerOutcomeHandler.class);
@@ -32,7 +30,8 @@ public class WorkerOutcomeHandler {
             WorkerTaskClassifier workerTaskClassifier,
             WorkerRuntimeSideEffectPublisher sideEffectPublisher,
             RetryBackoffCalculator retryBackoffCalculator,
-            HybridLeaseManager hybridLeaseManager) {
+            HybridLeaseManager hybridLeaseManager
+    ) {
         this.workerTaskRepository = workerTaskRepository;
         this.workerTaskClassifier = workerTaskClassifier;
         this.sideEffectPublisher = sideEffectPublisher;
@@ -88,7 +87,8 @@ public class WorkerOutcomeHandler {
                     runningTask.id(),
                     hybridLeaseManager.workerIdentity(),
                     backoffMs,
-                    lastError);
+                    lastError
+            );
             if (retryingTask.isEmpty()) {
                 LOGGER.warn("Worker lost authority before retry transition for taskId={}", runningTask.id());
                 return WorkerProcessingDecision.noAck("lost authority before retry transition");
@@ -102,7 +102,8 @@ public class WorkerOutcomeHandler {
                 runningTask.id(),
                 hybridLeaseManager.workerIdentity(),
                 DeadReason.MAX_RETRIES_EXCEEDED,
-                lastError);
+                lastError
+        );
         if (deadTask.isEmpty()) {
             LOGGER.warn("Worker lost authority before exhausted dead transition for taskId={}", runningTask.id());
             return WorkerProcessingDecision.noAck("lost authority before exhausted dead transition");

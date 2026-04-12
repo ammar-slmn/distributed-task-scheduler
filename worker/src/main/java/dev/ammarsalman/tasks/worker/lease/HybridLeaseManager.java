@@ -4,9 +4,7 @@ import dev.ammarsalman.tasks.worker.config.WorkerProperties;
 import dev.ammarsalman.tasks.worker.repository.WorkerTaskRecord;
 import dev.ammarsalman.tasks.worker.repository.WorkerTaskRepository;
 import java.util.Optional;
-import org.springframework.stereotype.Component;
 
-@Component
 public class HybridLeaseManager {
 
     private final WorkerTaskRepository workerTaskRepository;
