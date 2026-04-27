@@ -45,7 +45,7 @@ class WorkerPropertiesValidationUnitTest {
     }
 
     @Test
-    void bindsWhenModeIsKafkaOnlyB2WithoutHybridOnlyFields() {
+    void failsBindingWhenModeIsKafkaOnlyB2() {
         contextRunner.withPropertyValues(
                         validPropertiesWithout(
                                 new String[] {
@@ -56,13 +56,11 @@ class WorkerPropertiesValidationUnitTest {
                                 },
                                 "tasks.mode=KAFKA_ONLY_B2"))
                 .run(context -> {
-                    assertThat(context).hasNotFailed();
-
-                    WorkerProperties properties = context.getBean(WorkerProperties.class);
-                    assertThat(properties.getMode()).isEqualTo(dev.ammarsalman.tasks.common.ExecutionMode.KAFKA_ONLY_B2);
-                    assertThat(properties.getLeaseDurationSeconds()).isNull();
-                    assertThat(properties.getLeaseRenewSeconds()).isNull();
-                    assertThat(properties.getWorker().getMaxHandlerRuntimeMs()).isNull();
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure()).hasRootCauseInstanceOf(BindValidationException.class);
+                    Throwable rootCause = rootCauseOf(context.getStartupFailure());
+                    assertThat(rootCause).isInstanceOf(BindValidationException.class);
+                    assertThat(rootCause.getMessage()).contains(WorkerProperties.UNSUPPORTED_B2_MESSAGE);
                 });
     }
 
@@ -80,6 +78,26 @@ class WorkerPropertiesValidationUnitTest {
     @Test
     void failsBindingWhenKafkaMaxPollIntervalIsMissing() {
         contextRunner.withPropertyValues(validPropertiesWithout("tasks.kafka.max-poll-interval-ms=300000"))
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure()).hasRootCauseInstanceOf(BindValidationException.class);
+                });
+    }
+
+    @Test
+    void failsBindingWhenKafkaMaxPollRecordsIsMissingInHybridMode() {
+        contextRunner.withPropertyValues(validPropertiesWithout("tasks.kafka.max-poll-records=1"))
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure()).hasRootCauseInstanceOf(BindValidationException.class);
+                });
+    }
+
+    @Test
+    void failsBindingWhenKafkaMaxPollRecordsIsNotOneInHybridMode() {
+        contextRunner.withPropertyValues(validPropertiesWithout(
+                        "tasks.kafka.max-poll-records=1",
+                        "tasks.kafka.max-poll-records=10"))
                 .run(context -> {
                     assertThat(context).hasFailed();
                     assertThat(context.getStartupFailure()).hasRootCauseInstanceOf(BindValidationException.class);
@@ -140,6 +158,7 @@ class WorkerPropertiesValidationUnitTest {
                 "tasks.lease-duration-seconds=30",
                 "tasks.lease-renew-seconds=10",
                 "tasks.max-retries-default=5",
+                "tasks.kafka.max-poll-records=1",
                 "tasks.kafka.max-poll-interval-ms=300000",
                 "tasks.worker.max-handler-runtime-ms=240000",
                 "tasks.retry.backoff-base-ms=1000",
@@ -168,6 +187,14 @@ class WorkerPropertiesValidationUnitTest {
             properties.add(replacementProperty);
         }
         return properties.toArray(String[]::new);
+    }
+
+    private Throwable rootCauseOf(Throwable throwable) {
+        Throwable current = throwable;
+        while (current.getCause() != null) {
+            current = current.getCause();
+        }
+        return current;
     }
 
     @Configuration(proxyBeanMethods = false)
