@@ -27,6 +27,7 @@ import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.core.ProducerFactory;
 import org.springframework.kafka.listener.ContainerProperties;
+import org.springframework.scheduling.concurrent.CustomizableThreadFactory;
 
 @Configuration
 @EnableConfigurationProperties(WorkerProperties.class)
@@ -54,7 +55,7 @@ public class WorkerConfiguration {
 
     @Bean(destroyMethod = "shutdownNow")
     public ExecutorService taskHandlerExecutor() {
-        return Executors.newCachedThreadPool();
+        return Executors.newSingleThreadExecutor(new CustomizableThreadFactory("worker-handler-"));
     }
 
     @Bean
@@ -99,6 +100,7 @@ public class WorkerConfiguration {
         ConcurrentKafkaListenerContainerFactory<String, ReadyTaskMessage> factory = new ConcurrentKafkaListenerContainerFactory<>();
         factory.setConsumerFactory(readyTaskConsumerFactory);
         factory.setMissingTopicsFatal(false);
+        factory.setConcurrency(1);
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.MANUAL_IMMEDIATE);
 
         return factory;

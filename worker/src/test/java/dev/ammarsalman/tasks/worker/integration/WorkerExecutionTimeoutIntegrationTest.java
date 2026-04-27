@@ -97,7 +97,7 @@ class WorkerExecutionTimeoutIntegrationTest {
         registry.add("MAX_RETRIES_DEFAULT", () -> "5");
         TaskKafkaIntegrationTestSupport.registerKafkaBrokerAndTopicEnv(registry, KAFKA_CONTAINER::getBootstrapServers, 3, (short) 1);
         registry.add("KAFKA_WORKER_GROUP_ID", () -> WORKER_GROUP_ID);
-        registry.add("KAFKA_MAX_POLL_RECORDS", () -> "10");
+        registry.add("KAFKA_MAX_POLL_RECORDS", () -> "1");
         registry.add("KAFKA_MAX_POLL_INTERVAL_MS", () -> "300000");
         registry.add("KAFKA_AUTO_OFFSET_RESET", () -> KafkaConventions.AUTO_OFFSET_RESET_EARLIEST);
         registry.add("WORKER_MAX_HANDLER_RUNTIME_MS", () -> "5");
