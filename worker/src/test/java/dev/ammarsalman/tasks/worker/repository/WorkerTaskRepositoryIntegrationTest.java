@@ -135,6 +135,49 @@ class WorkerTaskRepositoryIntegrationTest {
     }
 
     @Test
+    void b2StartExecutionTransitionsRunnableTaskToRunningWithoutLease() {
+        Instant originalUpdatedAt = Instant.parse("2026-03-26T10:15:00Z");
+        long taskId = insertReadyTask(TaskStatus.QUEUED, Instant.now().minusSeconds(30), Instant.now().minusSeconds(5), 0, 5, "corr-b2-start", originalUpdatedAt);
+
+        assertThat(repository.b2StartExecution(taskId))
+                .hasValueSatisfying(task -> {
+                    assertThat(task.status()).isEqualTo(TaskStatus.RUNNING);
+                    assertThat(task.attempts()).isEqualTo(1);
+                    assertThat(task.leaseOwner()).isNull();
+                    assertThat(task.leaseExpiresAt()).isNull();
+                    assertThat(task.heartbeatAt()).isNull();
+                    assertThat(task.startedAt()).isNotNull();
+                    assertThat(task.finishedAt()).isNull();
+                    assertThat(task.dispatchedAt()).isNull();
+                    assertThat(task.updatedAt()).isAfter(originalUpdatedAt);
+                });
+    }
+
+    @Test
+    void b2StartExecutionIgnoresExistingLeaseFieldsAndClearsThem() {
+        long taskId = insertQueuedTaskWithActiveLease(Instant.now().minusSeconds(30), 0, 5, "corr-b2-start-clears-lease");
+
+        assertThat(repository.b2StartExecution(taskId))
+                .hasValueSatisfying(task -> {
+                    assertThat(task.status()).isEqualTo(TaskStatus.RUNNING);
+                    assertThat(task.attempts()).isEqualTo(1);
+                    assertThat(task.leaseOwner()).isNull();
+                    assertThat(task.leaseExpiresAt()).isNull();
+                    assertThat(task.heartbeatAt()).isNull();
+                    assertThat(task.startedAt()).isNotNull();
+                    assertThat(task.dispatchedAt()).isNull();
+                });
+    }
+
+    @Test
+    void b2StartExecutionReturnsEmptyForRunningRowsWithoutIncrementingAttemptsAgain() {
+        long taskId = insertRunningTask(null, null, 1, 5, "corr-b2-running", Instant.now().minusSeconds(60));
+
+        assertThat(repository.b2StartExecution(taskId)).isEmpty();
+        assertThat(repository.findById(taskId)).hasValueSatisfying(task -> assertThat(task.attempts()).isEqualTo(1));
+    }
+
+    @Test
     void renewLeaseRequiresMatchingOwnerAndUnexpiredLease() {
         long renewableTask = insertRunningTask("worker-1", Instant.now().plusSeconds(30), 1, 5, "corr-renew", Instant.now().minusSeconds(60));
         long expiredTask = insertRunningTask("worker-2", Instant.now().minusSeconds(5), 1, 5, "corr-expired-renew", Instant.now().minusSeconds(60));
@@ -178,6 +221,23 @@ class WorkerTaskRepositoryIntegrationTest {
     }
 
     @Test
+    void b2FinalizeSuccessRequiresRunningAndClearsLeaseFields() {
+        long taskId = insertRunningTask("worker-existing", Instant.now().plusSeconds(30), 2, 5, "corr-b2-success", Instant.now().minusSeconds(60));
+
+        assertThat(repository.b2FinalizeSuccess(taskId, jsonNode("{\"sleptMs\":5000}")))
+                .hasValueSatisfying(task -> {
+                    assertThat(task.status()).isEqualTo(TaskStatus.SUCCEEDED);
+                    assertThat(task.result()).isEqualTo(jsonNode("{\"sleptMs\":5000}"));
+                    assertThat(task.attempts()).isEqualTo(2);
+                    assertThat(task.leaseOwner()).isNull();
+                    assertThat(task.leaseExpiresAt()).isNull();
+                    assertThat(task.heartbeatAt()).isNull();
+                    assertThat(task.finishedAt()).isNotNull();
+                    assertThat(task.dispatchedAt()).isNull();
+                });
+    }
+
+    @Test
     void transitionToRetryingClearsLeaseFieldsAndSetsScheduledTime() {
         long taskId = insertRunningTask("worker-1", Instant.now().plusSeconds(30), 2, 5, "corr-retry", Instant.now().minusSeconds(60));
         Instant beforeTransition = Instant.now();
@@ -203,6 +263,43 @@ class WorkerTaskRepositoryIntegrationTest {
         long taskId = insertRunningTask("worker-1", Instant.now().plusSeconds(30), 5, 5, "corr-dead", Instant.now().minusSeconds(60));
 
         assertThat(repository.transitionToDead(taskId, "worker-1", DeadReason.MAX_RETRIES_EXCEEDED, "fatal boom"))
+                .hasValueSatisfying(task -> {
+                    assertThat(task.status()).isEqualTo(TaskStatus.DEAD);
+                    assertThat(task.deadReason()).isEqualTo(DeadReason.MAX_RETRIES_EXCEEDED);
+                    assertThat(task.lastError()).isEqualTo("fatal boom");
+                    assertThat(task.leaseOwner()).isNull();
+                    assertThat(task.leaseExpiresAt()).isNull();
+                    assertThat(task.heartbeatAt()).isNull();
+                    assertThat(task.finishedAt()).isNotNull();
+                    assertThat(task.dispatchedAt()).isNull();
+                });
+    }
+
+    @Test
+    void b2TransitionToRetryingClearsLeaseFieldsAndSetsScheduledTime() {
+        long taskId = insertRunningTask("worker-existing", Instant.now().plusSeconds(30), 2, 5, "corr-b2-retry", Instant.now().minusSeconds(60));
+        Instant beforeTransition = Instant.now();
+
+        assertThat(repository.b2TransitionToRetrying(taskId, 1000L, "transient boom"))
+                .hasValueSatisfying(task -> {
+                    Instant afterTransition = Instant.now();
+                    assertThat(task.status()).isEqualTo(TaskStatus.RETRYING);
+                    assertThat(task.scheduledTime()).isAfter(beforeTransition.plusMillis(500));
+                    assertThat(task.scheduledTime()).isBefore(afterTransition.plusSeconds(2));
+                    assertThat(task.lastError()).isEqualTo("transient boom");
+                    assertThat(task.deadReason()).isNull();
+                    assertThat(task.leaseOwner()).isNull();
+                    assertThat(task.leaseExpiresAt()).isNull();
+                    assertThat(task.heartbeatAt()).isNull();
+                    assertThat(task.dispatchedAt()).isNull();
+                });
+    }
+
+    @Test
+    void b2TransitionToDeadClearsLeaseFieldsAndSetsDeadReason() {
+        long taskId = insertRunningTask("worker-existing", Instant.now().plusSeconds(30), 5, 5, "corr-b2-dead", Instant.now().minusSeconds(60));
+
+        assertThat(repository.b2TransitionToDead(taskId, DeadReason.MAX_RETRIES_EXCEEDED, "fatal boom"))
                 .hasValueSatisfying(task -> {
                     assertThat(task.status()).isEqualTo(TaskStatus.DEAD);
                     assertThat(task.deadReason()).isEqualTo(DeadReason.MAX_RETRIES_EXCEEDED);
@@ -310,7 +407,7 @@ class WorkerTaskRepositoryIntegrationTest {
                 correlationId + "-idem",
                 leaseOwner,
                 timestamp(leaseExpiresAt),
-                timestamp(leaseExpiresAt.minusSeconds(5)),
+                timestamp(leaseExpiresAt == null ? null : leaseExpiresAt.minusSeconds(5)),
                 timestamp(updatedAt.plusSeconds(10)),
                 timestamp(updatedAt),
                 timestamp(updatedAt));
