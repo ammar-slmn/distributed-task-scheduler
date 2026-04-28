@@ -24,6 +24,10 @@ public class WorkerTaskRepository {
     private static final String FINALIZE_TASK_SUCCESS_SQL = loadSql("db/queries/worker/task_finalize_success.sql");
     private static final String TRANSITION_TASK_TO_RETRYING_SQL = loadSql("db/queries/worker/task_transition_retrying.sql");
     private static final String TRANSITION_TASK_TO_DEAD_SQL = loadSql("db/queries/worker/task_transition_dead.sql");
+    private static final String B2_START_EXECUTION_SQL = loadSql("db/queries/worker/task_b2_start_execution.sql");
+    private static final String B2_FINALIZE_TASK_SUCCESS_SQL = loadSql("db/queries/worker/task_b2_finalize_success.sql");
+    private static final String B2_TRANSITION_TASK_TO_RETRYING_SQL = loadSql("db/queries/worker/task_b2_transition_retrying.sql");
+    private static final String B2_TRANSITION_TASK_TO_DEAD_SQL = loadSql("db/queries/worker/task_b2_transition_dead.sql");
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
@@ -58,6 +62,16 @@ public class WorkerTaskRepository {
     }
 
     @Transactional
+    public Optional<WorkerTaskRecord> b2StartExecution(long taskId) {
+        return jdbcTemplate.query(
+                        B2_START_EXECUTION_SQL,
+                        new MapSqlParameterSource("id", taskId),
+                        rowMapper)
+                .stream()
+                .findFirst();
+    }
+
+    @Transactional
     public Optional<WorkerTaskRecord> renewLease(long taskId, String leaseOwner, int leaseDurationSeconds) {
         return jdbcTemplate.query(
                         RENEW_TASK_LEASE_SQL,
@@ -84,6 +98,18 @@ public class WorkerTaskRepository {
     }
 
     @Transactional
+    public Optional<WorkerTaskRecord> b2FinalizeSuccess(long taskId, JsonNode result) {
+        return jdbcTemplate.query(
+                        B2_FINALIZE_TASK_SUCCESS_SQL,
+                        new MapSqlParameterSource()
+                                .addValue("id", taskId)
+                                .addValue("result", writeJson(result)),
+                        rowMapper)
+                .stream()
+                .findFirst();
+    }
+
+    @Transactional
     public Optional<WorkerTaskRecord> transitionToRetrying(long taskId, String leaseOwner, long backoffMs, String lastError) {
         return jdbcTemplate.query(
                         TRANSITION_TASK_TO_RETRYING_SQL,
@@ -98,12 +124,38 @@ public class WorkerTaskRepository {
     }
 
     @Transactional
+    public Optional<WorkerTaskRecord> b2TransitionToRetrying(long taskId, long backoffMs, String lastError) {
+        return jdbcTemplate.query(
+                        B2_TRANSITION_TASK_TO_RETRYING_SQL,
+                        new MapSqlParameterSource()
+                                .addValue("id", taskId)
+                                .addValue("backoff_ms", backoffMs)
+                                .addValue("last_error", lastError),
+                        rowMapper)
+                .stream()
+                .findFirst();
+    }
+
+    @Transactional
     public Optional<WorkerTaskRecord> transitionToDead(long taskId, String leaseOwner, DeadReason deadReason, String lastError) {
         return jdbcTemplate.query(
                         TRANSITION_TASK_TO_DEAD_SQL,
                         new MapSqlParameterSource()
                                 .addValue("id", taskId)
                                 .addValue("lease_owner", leaseOwner)
+                                .addValue("dead_reason", deadReason.name())
+                                .addValue("last_error", lastError),
+                        rowMapper)
+                .stream()
+                .findFirst();
+    }
+
+    @Transactional
+    public Optional<WorkerTaskRecord> b2TransitionToDead(long taskId, DeadReason deadReason, String lastError) {
+        return jdbcTemplate.query(
+                        B2_TRANSITION_TASK_TO_DEAD_SQL,
+                        new MapSqlParameterSource()
+                                .addValue("id", taskId)
                                 .addValue("dead_reason", deadReason.name())
                                 .addValue("last_error", lastError),
                         rowMapper)

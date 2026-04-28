@@ -17,8 +17,6 @@ import org.springframework.validation.annotation.Validated;
 public class WorkerProperties {
 
     private static final int POLL_INTERVAL_SAFETY_MARGIN_MS = 60_000;
-    static final String UNSUPPORTED_B2_MESSAGE = "MODE=KAFKA_ONLY_B2 is not supported by worker until baseline B2 runtime support lands";
-
     @Valid
     private final DatabaseProperties database = new DatabaseProperties();
 
@@ -92,11 +90,6 @@ public class WorkerProperties {
         this.maxRetriesDefault = maxRetriesDefault;
     }
 
-    @AssertTrue(message = UNSUPPORTED_B2_MESSAGE)
-    boolean isModeSupportedForCurrentPhase() {
-        return mode == null || mode != ExecutionMode.KAFKA_ONLY_B2;
-    }
-
     @AssertTrue(message = "tasks.lease-duration-seconds must be configured in HYBRID_LEASED mode")
     boolean isLeaseDurationConfiguredForHybridMode() {
         return !isHybridLeasedMode() || leaseDurationSeconds != null;
@@ -107,14 +100,14 @@ public class WorkerProperties {
         return !isHybridLeasedMode() || leaseRenewSeconds != null;
     }
 
-    @AssertTrue(message = "tasks.worker.max-handler-runtime-ms must be configured in HYBRID_LEASED mode")
-    boolean isMaxHandlerRuntimeConfiguredForHybridMode() {
-        return !isHybridLeasedMode() || worker.getMaxHandlerRuntimeMs() != null;
+    @AssertTrue(message = "tasks.worker.max-handler-runtime-ms must be configured")
+    boolean isMaxHandlerRuntimeConfigured() {
+        return mode == null || worker.getMaxHandlerRuntimeMs() != null;
     }
 
     @AssertTrue(message = "tasks.worker.max-handler-runtime-ms must be less than or equal to tasks.kafka.max-poll-interval-ms - 60000")
     boolean isMaxHandlerRuntimeWithinKafkaPollIntervalBudget() {
-        if (!isHybridLeasedMode()) {
+        if (mode == null) {
             return true;
         }
 
@@ -125,9 +118,9 @@ public class WorkerProperties {
         return worker.getMaxHandlerRuntimeMs() <= kafka.getMaxPollIntervalMs() - POLL_INTERVAL_SAFETY_MARGIN_MS;
     }
 
-    @AssertTrue(message = "tasks.kafka.max-poll-records must be 1 in HYBRID_LEASED mode")
-    boolean isMaxPollRecordsSingleInHybridMode() {
-        return !isHybridLeasedMode() || Integer.valueOf(1).equals(kafka.getMaxPollRecords());
+    @AssertTrue(message = "tasks.kafka.max-poll-records must be 1 for the worker single-in-flight model")
+    boolean isMaxPollRecordsSingleForWorkerMode() {
+        return mode == null || Integer.valueOf(1).equals(kafka.getMaxPollRecords());
     }
 
     @AssertTrue(message = "tasks.lease-renew-seconds must be less than tasks.lease-duration-seconds")

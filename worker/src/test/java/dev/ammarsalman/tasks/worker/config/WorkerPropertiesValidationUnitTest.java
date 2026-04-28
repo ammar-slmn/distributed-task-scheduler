@@ -18,7 +18,7 @@ class WorkerPropertiesValidationUnitTest {
             .withUserConfiguration(TestConfiguration.class);
 
     @Test
-    void failsBindingWhenLeaseDurationIsMissing() {
+    void failsBindingWhenLeaseDurationIsMissingInHybridMode() {
         contextRunner.withPropertyValues(validPropertiesWithout("tasks.lease-duration-seconds=30"))
                 .run(context -> {
                     assertThat(context).hasFailed();
@@ -45,7 +45,24 @@ class WorkerPropertiesValidationUnitTest {
     }
 
     @Test
-    void failsBindingWhenModeIsKafkaOnlyB2() {
+    void bindsWhenModeIsKafkaOnlyB2() {
+        contextRunner.withPropertyValues(
+                        validPropertiesWithout(
+                                new String[] {
+                                        "tasks.mode=HYBRID_LEASED",
+                                        "tasks.lease-duration-seconds=30",
+                                        "tasks.lease-renew-seconds=10"
+                                },
+                                "tasks.mode=KAFKA_ONLY_B2"))
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getBean(WorkerProperties.class).getMode())
+                            .isEqualTo(dev.ammarsalman.tasks.common.ExecutionMode.KAFKA_ONLY_B2);
+                });
+    }
+
+    @Test
+    void failsBindingWhenMaxHandlerRuntimeIsMissingInB2Mode() {
         contextRunner.withPropertyValues(
                         validPropertiesWithout(
                                 new String[] {
@@ -58,9 +75,6 @@ class WorkerPropertiesValidationUnitTest {
                 .run(context -> {
                     assertThat(context).hasFailed();
                     assertThat(context.getStartupFailure()).hasRootCauseInstanceOf(BindValidationException.class);
-                    Throwable rootCause = rootCauseOf(context.getStartupFailure());
-                    assertThat(rootCause).isInstanceOf(BindValidationException.class);
-                    assertThat(rootCause.getMessage()).contains(WorkerProperties.UNSUPPORTED_B2_MESSAGE);
                 });
     }
 
@@ -85,7 +99,7 @@ class WorkerPropertiesValidationUnitTest {
     }
 
     @Test
-    void failsBindingWhenKafkaMaxPollRecordsIsMissingInHybridMode() {
+    void failsBindingWhenKafkaMaxPollRecordsIsMissingInWorkerMode() {
         contextRunner.withPropertyValues(validPropertiesWithout("tasks.kafka.max-poll-records=1"))
                 .run(context -> {
                     assertThat(context).hasFailed();
@@ -94,10 +108,28 @@ class WorkerPropertiesValidationUnitTest {
     }
 
     @Test
-    void failsBindingWhenKafkaMaxPollRecordsIsNotOneInHybridMode() {
+    void failsBindingWhenKafkaMaxPollRecordsIsNotOneInWorkerMode() {
         contextRunner.withPropertyValues(validPropertiesWithout(
                         "tasks.kafka.max-poll-records=1",
                         "tasks.kafka.max-poll-records=10"))
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure()).hasRootCauseInstanceOf(BindValidationException.class);
+                });
+    }
+
+    @Test
+    void failsBindingWhenKafkaMaxPollRecordsIsNotOneInB2Mode() {
+        contextRunner.withPropertyValues(
+                        withAdditionalProperties(validPropertiesWithout(
+                                new String[] {
+                                        "tasks.mode=HYBRID_LEASED",
+                                        "tasks.lease-duration-seconds=30",
+                                        "tasks.lease-renew-seconds=10",
+                                        "tasks.kafka.max-poll-records=1"
+                                },
+                                "tasks.mode=KAFKA_ONLY_B2"),
+                                "tasks.kafka.max-poll-records=10"))
                 .run(context -> {
                     assertThat(context).hasFailed();
                     assertThat(context.getStartupFailure()).hasRootCauseInstanceOf(BindValidationException.class);
@@ -189,12 +221,10 @@ class WorkerPropertiesValidationUnitTest {
         return properties.toArray(String[]::new);
     }
 
-    private Throwable rootCauseOf(Throwable throwable) {
-        Throwable current = throwable;
-        while (current.getCause() != null) {
-            current = current.getCause();
-        }
-        return current;
+    private String[] withAdditionalProperties(String[] properties, String... additionalProperties) {
+        List<String> combinedProperties = new java.util.ArrayList<>(java.util.Arrays.asList(properties));
+        combinedProperties.addAll(java.util.Arrays.asList(additionalProperties));
+        return combinedProperties.toArray(String[]::new);
     }
 
     @Configuration(proxyBeanMethods = false)
