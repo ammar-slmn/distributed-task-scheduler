@@ -28,8 +28,10 @@ import dev.ammarsalman.tasks.worker.kafka.WorkerRuntimeSideEffectPublisher;
 import dev.ammarsalman.tasks.worker.kafka.WorkerTaskDlqPublisher;
 import dev.ammarsalman.tasks.worker.kafka.WorkerTaskEventPublisher;
 import dev.ammarsalman.tasks.worker.lease.HybridLeaseManager;
+import dev.ammarsalman.tasks.worker.metrics.WorkerMetrics;
 import dev.ammarsalman.tasks.worker.repository.WorkerTaskRecord;
 import dev.ammarsalman.tasks.worker.repository.WorkerTaskRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -1106,7 +1108,8 @@ class WorkerExecutionServiceUnitTest {
             Clock executionClock) {
         WorkerTaskClassifier classifier = new WorkerTaskClassifier(repository);
         HybridLeaseManager leaseManager = new HybridLeaseManager(repository, workerProperties, "worker-1");
-        WorkerRuntimeSideEffectPublisher sideEffectPublisher = new WorkerRuntimeSideEffectPublisher(eventPublisher, dlqPublisher, executionClock);
+        WorkerMetrics workerMetrics = new WorkerMetrics(new SimpleMeterRegistry(), workerProperties);
+        WorkerRuntimeSideEffectPublisher sideEffectPublisher = new WorkerRuntimeSideEffectPublisher(eventPublisher, dlqPublisher, workerMetrics, executionClock);
         TaskExecutionRunner taskExecutionRunner = new TaskExecutionRunner(
                 taskHandlerRegistry,
                 executorService,
@@ -1118,13 +1121,15 @@ class WorkerExecutionServiceUnitTest {
                 classifier,
                 sideEffectPublisher,
                 new RetryBackoffCalculator(workerProperties.getRetry()),
-                leaseManager);
+                leaseManager,
+                workerMetrics);
         HybridLeasedWorkerExecutionStrategy processor = new HybridLeasedWorkerExecutionStrategy(
                 classifier,
                 leaseManager,
                 sideEffectPublisher,
                 taskExecutionRunner,
-                outcomeHandler);
+                outcomeHandler,
+                workerMetrics);
         return new WorkerExecutionService(processor);
     }
 

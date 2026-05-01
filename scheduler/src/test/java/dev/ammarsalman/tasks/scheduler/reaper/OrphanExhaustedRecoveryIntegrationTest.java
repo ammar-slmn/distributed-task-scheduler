@@ -14,8 +14,10 @@ import dev.ammarsalman.tasks.common.message.TaskEventMessage;
 import dev.ammarsalman.tasks.scheduler.config.SchedulerProperties;
 import dev.ammarsalman.tasks.scheduler.kafka.SchedulerTaskDlqPublisher;
 import dev.ammarsalman.tasks.scheduler.kafka.SchedulerTaskEventPublisher;
+import dev.ammarsalman.tasks.scheduler.metrics.SchedulerMetrics;
 import dev.ammarsalman.tasks.scheduler.repository.ReaperRecoveryRepository;
 import dev.ammarsalman.tasks.testsupport.db.PostgresIntegrationTestSupport;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -70,6 +72,7 @@ class OrphanExhaustedRecoveryIntegrationTest {
                 eventPublisher,
                 dlqPublisher,
                 schedulerProperties(),
+                schedulerMetrics(),
                 Clock.fixed(Instant.parse("2026-04-09T12:00:00Z"), ZoneOffset.UTC));
 
         long taskId = insertOrphanExhaustedTask("QUEUED", 5, 5);
@@ -96,6 +99,7 @@ class OrphanExhaustedRecoveryIntegrationTest {
                 eventPublisher,
                 dlqPublisher,
                 schedulerProperties(),
+                schedulerMetrics(),
                 Clock.fixed(Instant.parse("2026-04-09T12:00:00Z"), ZoneOffset.UTC));
 
         long taskId = insertPendingOrphanDeadTask();
@@ -121,6 +125,7 @@ class OrphanExhaustedRecoveryIntegrationTest {
                 eventPublisher,
                 dlqPublisher,
                 schedulerProperties(),
+                schedulerMetrics(),
                 Clock.fixed(Instant.parse("2026-04-09T12:00:00Z"), ZoneOffset.UTC));
 
         long taskId = insertOrphanExhaustedTask("QUEUED", 5, 5);
@@ -146,6 +151,10 @@ class OrphanExhaustedRecoveryIntegrationTest {
         properties.setDispatchTimeoutSeconds(60);
         properties.setReaperIntervalSeconds(10);
         return properties;
+    }
+
+    private SchedulerMetrics schedulerMetrics() {
+        return new SchedulerMetrics(new SimpleMeterRegistry());
     }
 
     private long insertOrphanExhaustedTask(String status, int attempts, int maxRetries) {

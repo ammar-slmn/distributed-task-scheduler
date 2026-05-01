@@ -1,18 +1,25 @@
 package dev.ammarsalman.tasks.worker.execution;
 
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import dev.ammarsalman.tasks.common.ExecutionMode;
 import dev.ammarsalman.tasks.common.TaskStatus;
 import dev.ammarsalman.tasks.common.kafka.TaskJsonSupport;
 import dev.ammarsalman.tasks.common.message.ReadyTaskMessage;
+import dev.ammarsalman.tasks.common.observability.MetricNames;
+import dev.ammarsalman.tasks.common.observability.MetricTags;
+import dev.ammarsalman.tasks.worker.config.WorkerProperties;
 import dev.ammarsalman.tasks.worker.finalise.WorkerOutcomeHandler;
 import dev.ammarsalman.tasks.worker.kafka.WorkerRuntimeSideEffectPublisher;
 import dev.ammarsalman.tasks.worker.lease.HybridLeaseManager;
+import dev.ammarsalman.tasks.worker.metrics.WorkerMetrics;
 import dev.ammarsalman.tasks.worker.repository.WorkerTaskRecord;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
@@ -35,6 +42,8 @@ class HybridLeasedWorkerExecutionStrategyUnitTest {
         TaskExecutionRunner taskExecutionRunner = mock(TaskExecutionRunner.class);
         WorkerOutcomeHandler workerOutcomeHandler = mock(WorkerOutcomeHandler.class);
         Acknowledgment acknowledgment = mock(Acknowledgment.class);
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+        WorkerMetrics workerMetrics = new WorkerMetrics(meterRegistry, workerProperties());
 
         WorkerTaskRecord queuedTask = task(88L, TaskStatus.QUEUED);
         WorkerTaskRecord runningTask = task(88L, TaskStatus.RUNNING);
@@ -48,8 +57,8 @@ class HybridLeasedWorkerExecutionStrategyUnitTest {
                 hybridLeaseManager,
                 sideEffectPublisher,
                 taskExecutionRunner,
-                workerOutcomeHandler
-        );
+                workerOutcomeHandler,
+                workerMetrics);
 
         assertThatExceptionOfType(IllegalStateException.class)
                 .isThrownBy(() -> strategy.process(
@@ -59,6 +68,57 @@ class HybridLeasedWorkerExecutionStrategyUnitTest {
 
         verify(sideEffectPublisher).publishRunningBestEffort(runningTask);
         verify(acknowledgment, never()).acknowledge();
+        assertThat(meterRegistry.counter(
+                MetricNames.WORKER_EXECUTION_ATTEMPTS_TOTAL,
+                MetricTags.TASK_TYPE,
+                "sleep",
+                MetricTags.OUTCOME,
+                "interrupted").count()).isEqualTo(1.0);
+        assertThat(meterRegistry.find(MetricNames.WORKER_EXECUTION_DURATION_MS)
+                .tag(MetricTags.TASK_TYPE, "sleep")
+                .tag(MetricTags.OUTCOME, "interrupted")
+                .summary()
+                .count()).isEqualTo(1);
+    }
+
+    @Test
+    void processRecordsLeaseMissAndNoAckMetricsWhenAcquireGuardMissRemainsNonRunnable() {
+        WorkerTaskClassifier workerTaskClassifier = mock(WorkerTaskClassifier.class);
+        HybridLeaseManager hybridLeaseManager = mock(HybridLeaseManager.class);
+        WorkerRuntimeSideEffectPublisher sideEffectPublisher = mock(WorkerRuntimeSideEffectPublisher.class);
+        TaskExecutionRunner taskExecutionRunner = mock(TaskExecutionRunner.class);
+        WorkerOutcomeHandler workerOutcomeHandler = mock(WorkerOutcomeHandler.class);
+        Acknowledgment acknowledgment = mock(Acknowledgment.class);
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+        WorkerMetrics workerMetrics = new WorkerMetrics(meterRegistry, workerProperties());
+
+        WorkerTaskRecord queuedTask = task(89L, TaskStatus.QUEUED);
+        when(workerTaskClassifier.loadAndClassify(89L)).thenReturn(WorkerRecordDecision.proceed(queuedTask));
+        when(hybridLeaseManager.acquire(89L)).thenReturn(Optional.empty());
+        when(workerTaskClassifier.reclassifyAfterGuardMiss(89L, "guarded acquire affected 0 rows"))
+                .thenReturn(WorkerRecordDecision.noAck(queuedTask, "authoritative row remains unavailable"));
+
+        HybridLeasedWorkerExecutionStrategy strategy = new HybridLeasedWorkerExecutionStrategy(
+                workerTaskClassifier,
+                hybridLeaseManager,
+                sideEffectPublisher,
+                taskExecutionRunner,
+                workerOutcomeHandler,
+                workerMetrics);
+
+        strategy.process(
+                new ReadyTaskMessage(89L, "sleep", "corr-lease-miss", Instant.parse("2026-04-10T10:00:00Z")),
+                acknowledgment);
+
+        verify(acknowledgment, never()).acknowledge();
+        assertThat(meterRegistry.counter(MetricNames.WORKER_LEASE_ACQUIRE_MISS_TOTAL).count()).isEqualTo(1.0);
+        assertThat(meterRegistry.find("tasks.worker.ready_record.no_ack.total").counter()).isNull();
+    }
+
+    private WorkerProperties workerProperties() {
+        WorkerProperties properties = new WorkerProperties();
+        properties.setMode(ExecutionMode.HYBRID_LEASED);
+        return properties;
     }
 
     private WorkerTaskRecord task(long id, TaskStatus status) {

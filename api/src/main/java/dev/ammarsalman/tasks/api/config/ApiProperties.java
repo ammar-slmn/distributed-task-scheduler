@@ -3,6 +3,8 @@ package dev.ammarsalman.tasks.api.config;
 import dev.ammarsalman.tasks.common.ExecutionMode;
 import dev.ammarsalman.tasks.common.config.DatabaseProperties;
 import dev.ammarsalman.tasks.common.config.KafkaProperties;
+import dev.ammarsalman.tasks.common.config.ObservabilityProperties;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -14,6 +16,9 @@ public class ApiProperties {
 
     private final DatabaseProperties database = new DatabaseProperties();
     private final KafkaProperties kafka = new KafkaProperties();
+
+    @Valid
+    private final ObservabilityProperties observability = new ObservabilityProperties();
 
     @NotNull
     private ExecutionMode mode;
@@ -28,6 +33,10 @@ public class ApiProperties {
 
     public KafkaProperties getKafka() {
         return kafka;
+    }
+
+    public ObservabilityProperties getObservability() {
+        return observability;
     }
 
     public ExecutionMode getMode() {

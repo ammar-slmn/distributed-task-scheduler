@@ -7,18 +7,22 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.ammarsalman.tasks.common.DeadReason;
+import dev.ammarsalman.tasks.common.ExecutionMode;
 import dev.ammarsalman.tasks.common.TaskStatus;
 import dev.ammarsalman.tasks.common.kafka.TaskJsonSupport;
 import dev.ammarsalman.tasks.common.retry.RetryBackoffCalculator;
 import dev.ammarsalman.tasks.common.config.RetryProperties;
+import dev.ammarsalman.tasks.worker.config.WorkerProperties;
 import dev.ammarsalman.tasks.worker.execution.TaskExecutionOutcome;
 import dev.ammarsalman.tasks.worker.execution.WorkerProcessingDecision;
 import dev.ammarsalman.tasks.worker.execution.WorkerRecordAction;
 import dev.ammarsalman.tasks.worker.execution.WorkerRecordDecision;
 import dev.ammarsalman.tasks.worker.execution.WorkerTaskClassifier;
 import dev.ammarsalman.tasks.worker.kafka.WorkerRuntimeSideEffectPublisher;
+import dev.ammarsalman.tasks.worker.metrics.WorkerMetrics;
 import dev.ammarsalman.tasks.worker.repository.WorkerTaskRecord;
 import dev.ammarsalman.tasks.worker.repository.WorkerTaskRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -188,7 +192,14 @@ class BaselineB2WorkerOutcomeHandlerUnitTest {
                 repository,
                 classifier,
                 sideEffectPublisher,
-                new RetryBackoffCalculator(retryProperties));
+                new RetryBackoffCalculator(retryProperties),
+                workerMetrics());
+    }
+
+    private WorkerMetrics workerMetrics() {
+        WorkerProperties properties = new WorkerProperties();
+        properties.setMode(ExecutionMode.KAFKA_ONLY_B2);
+        return new WorkerMetrics(new SimpleMeterRegistry(), properties);
     }
 
     private WorkerTaskRecord task(long id, TaskStatus status, int attempts, int maxRetries, DeadReason deadReason) {

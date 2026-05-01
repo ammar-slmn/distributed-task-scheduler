@@ -6,7 +6,9 @@ import dev.ammarsalman.tasks.common.kafka.TaskJsonSupport;
 import dev.ammarsalman.tasks.common.message.ReadyTaskMessage;
 import dev.ammarsalman.tasks.common.message.TaskDlqMessage;
 import dev.ammarsalman.tasks.common.message.TaskEventMessage;
+import dev.ammarsalman.tasks.common.observability.MetricTags;
 import dev.ammarsalman.tasks.common.retry.RetryBackoffCalculator;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.util.HashMap;
 import java.util.Map;
@@ -17,6 +19,7 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
+import org.springframework.boot.actuate.autoconfigure.metrics.MeterRegistryCustomizer;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -46,6 +49,16 @@ public class WorkerConfiguration {
     @Bean
     public Clock clock() {
         return Clock.systemUTC();
+    }
+
+    @Bean
+    public MeterRegistryCustomizer<MeterRegistry> workerCommonTags(WorkerProperties workerProperties) {
+        return registry -> {
+            registry.config().commonTags(MetricTags.SERVICE, "worker", MetricTags.MODE, workerProperties.getMode().name());
+            if (workerProperties.getObservability().isTagExperimentRunId()) {
+                registry.config().commonTags(MetricTags.EXPERIMENT_RUN_ID, workerProperties.getObservability().getExperimentRunId());
+            }
+        };
     }
 
     @Bean

@@ -10,6 +10,7 @@ import dev.ammarsalman.tasks.worker.execution.WorkerTaskClassifier;
 import dev.ammarsalman.tasks.worker.finalise.BaselineB2WorkerOutcomeHandler;
 import dev.ammarsalman.tasks.worker.handler.TaskHandlerRegistry;
 import dev.ammarsalman.tasks.worker.kafka.WorkerRuntimeSideEffectPublisher;
+import dev.ammarsalman.tasks.worker.metrics.WorkerMetrics;
 import dev.ammarsalman.tasks.worker.repository.WorkerTaskRepository;
 import java.util.concurrent.ExecutorService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -34,13 +35,15 @@ public class BaselineB2WorkerConfiguration {
             WorkerTaskRepository workerTaskRepository,
             WorkerTaskClassifier workerTaskClassifier,
             WorkerRuntimeSideEffectPublisher workerRuntimeSideEffectPublisher,
-            RetryBackoffCalculator retryBackoffCalculator
+            RetryBackoffCalculator retryBackoffCalculator,
+            WorkerMetrics workerMetrics
     ) {
         return new BaselineB2WorkerOutcomeHandler(
                 workerTaskRepository,
                 workerTaskClassifier,
                 workerRuntimeSideEffectPublisher,
-                retryBackoffCalculator);
+                retryBackoffCalculator,
+                workerMetrics);
     }
 
     @Bean
@@ -49,14 +52,16 @@ public class BaselineB2WorkerConfiguration {
             WorkerTaskRepository workerTaskRepository,
             WorkerRuntimeSideEffectPublisher workerRuntimeSideEffectPublisher,
             BaselineB2TaskExecutionRunner taskExecutionRunner,
-            BaselineB2WorkerOutcomeHandler workerOutcomeHandler
+            BaselineB2WorkerOutcomeHandler workerOutcomeHandler,
+            WorkerMetrics workerMetrics
     ) {
         return new BaselineB2WorkerExecutionStrategy(
                 workerTaskClassifier,
                 workerTaskRepository,
                 workerRuntimeSideEffectPublisher,
                 taskExecutionRunner,
-                workerOutcomeHandler);
+                workerOutcomeHandler,
+                workerMetrics);
     }
 
     @Bean
@@ -65,7 +70,7 @@ public class BaselineB2WorkerConfiguration {
     }
 
     @Bean
-    public ReadyTaskExecutionConsumer readyTaskExecutionConsumer(WorkerExecutionService workerExecutionService) {
-        return new ReadyTaskExecutionConsumer(workerExecutionService);
+    public ReadyTaskExecutionConsumer readyTaskExecutionConsumer(WorkerExecutionService workerExecutionService, WorkerMetrics workerMetrics) {
+        return new ReadyTaskExecutionConsumer(workerExecutionService, workerMetrics);
     }
 }

@@ -13,8 +13,10 @@ import dev.ammarsalman.tasks.common.TaskStatus;
 import dev.ammarsalman.tasks.common.message.ReadyTaskMessage;
 import dev.ammarsalman.tasks.scheduler.config.SchedulerProperties;
 import dev.ammarsalman.tasks.scheduler.kafka.SchedulerReadyTaskPublisher;
+import dev.ammarsalman.tasks.scheduler.metrics.SchedulerMetrics;
 import dev.ammarsalman.tasks.scheduler.repository.TaskDispatchRepository;
 import dev.ammarsalman.tasks.testsupport.db.PostgresIntegrationTestSupport;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -76,6 +78,7 @@ class SchedulerDispatchIntegrationTest {
                 repository,
                 readyTaskPublisher,
                 schedulerProperties(),
+                schedulerMetrics(),
                 Clock.fixed(Instant.parse("2026-04-03T10:15:30Z"), ZoneOffset.UTC));
     }
 
@@ -160,6 +163,7 @@ class SchedulerDispatchIntegrationTest {
                 cancellingRepository,
                 racePublisher,
                 schedulerProperties(),
+                schedulerMetrics(),
                 Clock.fixed(Instant.parse("2026-04-03T10:15:30Z"), ZoneOffset.UTC));
 
         assertThat(raceService.dispatchDueTasks()).isZero();
@@ -192,6 +196,10 @@ class SchedulerDispatchIntegrationTest {
         properties.setDispatchTimeoutSeconds(60);
         properties.setReaperIntervalSeconds(10);
         return properties;
+    }
+
+    private SchedulerMetrics schedulerMetrics() {
+        return new SchedulerMetrics(new SimpleMeterRegistry());
     }
 
     private long insertTask(TaskStatus status, Instant scheduledTime, Instant dispatchedAt, String correlationId) {

@@ -23,7 +23,8 @@ RETURNING id,
           heartbeat_at,
           last_error,
           dead_reason,
-          correlation_id,
-          dead_side_effects_pending_at,
-          finished_at,
-          (scheduled_time <= NOW()) AS due_now;
+           correlation_id,
+           dead_side_effects_pending_at,
+           created_at,
+           finished_at,
+           (scheduled_time <= NOW()) AS due_now;

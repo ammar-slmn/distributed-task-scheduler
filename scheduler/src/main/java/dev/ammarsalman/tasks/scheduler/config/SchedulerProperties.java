@@ -3,6 +3,7 @@ package dev.ammarsalman.tasks.scheduler.config;
 import dev.ammarsalman.tasks.common.ExecutionMode;
 import dev.ammarsalman.tasks.common.config.DatabaseProperties;
 import dev.ammarsalman.tasks.common.config.KafkaProperties;
+import dev.ammarsalman.tasks.common.config.ObservabilityProperties;
 import dev.ammarsalman.tasks.common.config.RetryProperties;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -22,6 +23,9 @@ public class SchedulerProperties {
 
     @Valid
     private final RetryProperties retry = new RetryProperties();
+
+    @Valid
+    private final ObservabilityProperties observability = new ObservabilityProperties();
 
     @NotNull
     private ExecutionMode mode;
@@ -52,6 +56,10 @@ public class SchedulerProperties {
 
     public RetryProperties getRetry() {
         return retry;
+    }
+
+    public ObservabilityProperties getObservability() {
+        return observability;
     }
 
     public ExecutionMode getMode() {

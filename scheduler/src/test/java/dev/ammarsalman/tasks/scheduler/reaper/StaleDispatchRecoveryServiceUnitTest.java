@@ -1,5 +1,6 @@
 package dev.ammarsalman.tasks.scheduler.reaper;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -8,10 +9,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import dev.ammarsalman.tasks.common.ExecutionMode;
+import dev.ammarsalman.tasks.common.observability.MetricNames;
 import dev.ammarsalman.tasks.scheduler.config.SchedulerProperties;
 import dev.ammarsalman.tasks.scheduler.kafka.SchedulerReadyTaskPublisher;
+import dev.ammarsalman.tasks.scheduler.metrics.SchedulerMetrics;
 import dev.ammarsalman.tasks.scheduler.repository.ReaperRecoveryRepository;
 import dev.ammarsalman.tasks.scheduler.repository.StaleDispatchRecoverableTaskRecord;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -27,7 +31,9 @@ class StaleDispatchRecoveryServiceUnitTest {
     void recoverStaleDispatchesRefreshesAndRepublishesCandidates() {
         ReaperRecoveryRepository repository = mock(ReaperRecoveryRepository.class);
         SchedulerReadyTaskPublisher readyPublisher = mock(SchedulerReadyTaskPublisher.class);
-        StaleDispatchRecoveryService service = new StaleDispatchRecoveryService(repository, readyPublisher, schedulerProperties(), clock);
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+        StaleDispatchRecoveryService service = new StaleDispatchRecoveryService(
+                repository, readyPublisher, schedulerProperties(), new SchedulerMetrics(meterRegistry), clock);
 
         Instant cutoff = clock.instant().minusSeconds(60);
         StaleDispatchRecoverableTaskRecord candidate = new StaleDispatchRecoverableTaskRecord(1L, "sleep", "corr-1", cutoff.minusSeconds(1));
@@ -40,13 +46,17 @@ class StaleDispatchRecoveryServiceUnitTest {
 
         verify(repository).refreshStaleDispatch(1L, cutoff);
         verify(readyPublisher).publish(any());
+        assertThat(meterRegistry.find(MetricNames.SCHEDULER_READY_PUBLISHED_TOTAL).counter().count()).isEqualTo(1.0);
+        assertThat(meterRegistry.find(MetricNames.SCHEDULER_STALE_DISPATCH_RECOVERED_TOTAL).counter().count()).isEqualTo(1.0);
     }
 
     @Test
     void recoverStaleDispatchesStopsCurrentRunWhenRepublishFails() {
         ReaperRecoveryRepository repository = mock(ReaperRecoveryRepository.class);
         SchedulerReadyTaskPublisher readyPublisher = mock(SchedulerReadyTaskPublisher.class);
-        StaleDispatchRecoveryService service = new StaleDispatchRecoveryService(repository, readyPublisher, schedulerProperties(), clock);
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+        StaleDispatchRecoveryService service = new StaleDispatchRecoveryService(
+                repository, readyPublisher, schedulerProperties(), new SchedulerMetrics(meterRegistry), clock);
 
         Instant cutoff = clock.instant().minusSeconds(60);
         StaleDispatchRecoverableTaskRecord candidate = new StaleDispatchRecoverableTaskRecord(2L, "sleep", "corr-2", cutoff.minusSeconds(1));
@@ -59,13 +69,17 @@ class StaleDispatchRecoveryServiceUnitTest {
         assertThatThrownBy(service::recoverStaleDispatches)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("republish failed");
+
+        assertThat(meterRegistry.find(MetricNames.SCHEDULER_READY_PUBLISH_FAILED_TOTAL).counter().count()).isEqualTo(1.0);
+        assertThat(meterRegistry.find(MetricNames.SCHEDULER_READY_PUBLISHED_TOTAL).counter()).isNull();
+        assertThat(meterRegistry.find(MetricNames.SCHEDULER_STALE_DISPATCH_RECOVERED_TOTAL).counter()).isNull();
     }
 
     @Test
     void recoverStaleDispatchesSkipsCandidatesThatLoseAuthorityOnRefresh() {
         ReaperRecoveryRepository repository = mock(ReaperRecoveryRepository.class);
         SchedulerReadyTaskPublisher readyPublisher = mock(SchedulerReadyTaskPublisher.class);
-        StaleDispatchRecoveryService service = new StaleDispatchRecoveryService(repository, readyPublisher, schedulerProperties(), clock);
+        StaleDispatchRecoveryService service = new StaleDispatchRecoveryService(repository, readyPublisher, schedulerProperties(), schedulerMetrics(), clock);
 
         Instant cutoff = clock.instant().minusSeconds(60);
         StaleDispatchRecoverableTaskRecord candidate = new StaleDispatchRecoverableTaskRecord(3L, "sleep", "corr-3", cutoff.minusSeconds(1));
@@ -82,7 +96,7 @@ class StaleDispatchRecoveryServiceUnitTest {
     void recoverStaleDispatchesDoesNotRepublishWhenCancellationWinsRefreshRace() {
         ReaperRecoveryRepository repository = mock(ReaperRecoveryRepository.class);
         SchedulerReadyTaskPublisher readyPublisher = mock(SchedulerReadyTaskPublisher.class);
-        StaleDispatchRecoveryService service = new StaleDispatchRecoveryService(repository, readyPublisher, schedulerProperties(), clock);
+        StaleDispatchRecoveryService service = new StaleDispatchRecoveryService(repository, readyPublisher, schedulerProperties(), schedulerMetrics(), clock);
 
         Instant cutoff = clock.instant().minusSeconds(60);
         StaleDispatchRecoverableTaskRecord candidate = new StaleDispatchRecoverableTaskRecord(4L, "sleep", "corr-cancel-race", cutoff.minusSeconds(1));
@@ -103,5 +117,9 @@ class StaleDispatchRecoveryServiceUnitTest {
         properties.setDispatchTimeoutSeconds(60);
         properties.setReaperIntervalSeconds(10);
         return properties;
+    }
+
+    private SchedulerMetrics schedulerMetrics() {
+        return new SchedulerMetrics(new SimpleMeterRegistry());
     }
 }

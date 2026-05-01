@@ -3,6 +3,7 @@ package dev.ammarsalman.tasks.api.support;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.ammarsalman.tasks.api.config.ApiProperties;
+import dev.ammarsalman.tasks.api.metrics.ApiMetrics;
 import dev.ammarsalman.tasks.api.repository.StoredTaskRecord;
 import dev.ammarsalman.tasks.common.DeadReason;
 import dev.ammarsalman.tasks.common.ExecutionMode;
@@ -27,6 +28,10 @@ public final class ApiServiceTestSupport {
 
     public static SimpleMeterRegistry newMeterRegistry() {
         return new SimpleMeterRegistry();
+    }
+
+    public static ApiMetrics newApiMetrics() {
+        return new ApiMetrics(newMeterRegistry());
     }
 
     public static ApiProperties apiProperties() {

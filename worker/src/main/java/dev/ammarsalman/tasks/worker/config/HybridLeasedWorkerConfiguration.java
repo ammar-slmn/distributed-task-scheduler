@@ -11,6 +11,7 @@ import dev.ammarsalman.tasks.worker.finalise.WorkerOutcomeHandler;
 import dev.ammarsalman.tasks.worker.handler.TaskHandlerRegistry;
 import dev.ammarsalman.tasks.worker.kafka.WorkerRuntimeSideEffectPublisher;
 import dev.ammarsalman.tasks.worker.lease.HybridLeaseManager;
+import dev.ammarsalman.tasks.worker.metrics.WorkerMetrics;
 import dev.ammarsalman.tasks.worker.repository.WorkerTaskRepository;
 import java.time.Clock;
 import java.util.concurrent.ExecutorService;
@@ -48,14 +49,16 @@ public class HybridLeasedWorkerConfiguration {
             WorkerTaskClassifier workerTaskClassifier,
             WorkerRuntimeSideEffectPublisher workerRuntimeSideEffectPublisher,
             RetryBackoffCalculator retryBackoffCalculator,
-            HybridLeaseManager hybridLeaseManager
+            HybridLeaseManager hybridLeaseManager,
+            WorkerMetrics workerMetrics
     ) {
         return new WorkerOutcomeHandler(
                 workerTaskRepository,
                 workerTaskClassifier,
                 workerRuntimeSideEffectPublisher,
                 retryBackoffCalculator,
-                hybridLeaseManager);
+                hybridLeaseManager,
+                workerMetrics);
     }
 
     @Bean
@@ -64,14 +67,16 @@ public class HybridLeasedWorkerConfiguration {
             HybridLeaseManager hybridLeaseManager,
             WorkerRuntimeSideEffectPublisher workerRuntimeSideEffectPublisher,
             TaskExecutionRunner taskExecutionRunner,
-            WorkerOutcomeHandler workerOutcomeHandler
+            WorkerOutcomeHandler workerOutcomeHandler,
+            WorkerMetrics workerMetrics
     ) {
         return new HybridLeasedWorkerExecutionStrategy(
                 workerTaskClassifier,
                 hybridLeaseManager,
                 workerRuntimeSideEffectPublisher,
                 taskExecutionRunner,
-                workerOutcomeHandler);
+                workerOutcomeHandler,
+                workerMetrics);
     }
 
     @Bean
@@ -80,7 +85,7 @@ public class HybridLeasedWorkerConfiguration {
     }
 
     @Bean
-    public ReadyTaskExecutionConsumer readyTaskExecutionConsumer(WorkerExecutionService workerExecutionService) {
-        return new ReadyTaskExecutionConsumer(workerExecutionService);
+    public ReadyTaskExecutionConsumer readyTaskExecutionConsumer(WorkerExecutionService workerExecutionService, WorkerMetrics workerMetrics) {
+        return new ReadyTaskExecutionConsumer(workerExecutionService, workerMetrics);
     }
 }

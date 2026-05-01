@@ -12,8 +12,10 @@ import dev.ammarsalman.tasks.common.ExecutionMode;
 import dev.ammarsalman.tasks.common.message.ReadyTaskMessage;
 import dev.ammarsalman.tasks.scheduler.config.SchedulerProperties;
 import dev.ammarsalman.tasks.scheduler.kafka.SchedulerReadyTaskPublisher;
+import dev.ammarsalman.tasks.scheduler.metrics.SchedulerMetrics;
 import dev.ammarsalman.tasks.scheduler.repository.ReaperRecoveryRepository;
 import dev.ammarsalman.tasks.testsupport.db.PostgresIntegrationTestSupport;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -63,7 +65,7 @@ class StaleDispatchRecoveryIntegrationTest {
     void recoverStaleDispatchesRefreshesMarkerAndRepublishesCandidate() {
         SchedulerReadyTaskPublisher readyPublisher = org.mockito.Mockito.mock(SchedulerReadyTaskPublisher.class);
         Clock clock = Clock.fixed(Instant.parse("2026-04-09T12:00:00Z"), ZoneOffset.UTC);
-        StaleDispatchRecoveryService service = new StaleDispatchRecoveryService(repository, readyPublisher, schedulerProperties(), clock);
+        StaleDispatchRecoveryService service = new StaleDispatchRecoveryService(repository, readyPublisher, schedulerProperties(), schedulerMetrics(), clock);
 
         long taskId = insertStaleDispatchTask("QUEUED", 1, 5, Instant.parse("2026-04-09T11:58:00Z"));
 
@@ -79,7 +81,7 @@ class StaleDispatchRecoveryIntegrationTest {
     void recoverStaleDispatchesSkipsExhaustedRows() {
         SchedulerReadyTaskPublisher readyPublisher = org.mockito.Mockito.mock(SchedulerReadyTaskPublisher.class);
         Clock clock = Clock.fixed(Instant.parse("2026-04-09T12:00:00Z"), ZoneOffset.UTC);
-        StaleDispatchRecoveryService service = new StaleDispatchRecoveryService(repository, readyPublisher, schedulerProperties(), clock);
+        StaleDispatchRecoveryService service = new StaleDispatchRecoveryService(repository, readyPublisher, schedulerProperties(), schedulerMetrics(), clock);
 
         long taskId = insertStaleDispatchTask("RETRYING", 5, 5, Instant.parse("2026-04-09T11:58:00Z"));
 
@@ -93,7 +95,7 @@ class StaleDispatchRecoveryIntegrationTest {
     void recoverStaleDispatchesLeavesRefreshedMarkerWhenRepublishFails() {
         SchedulerReadyTaskPublisher readyPublisher = org.mockito.Mockito.mock(SchedulerReadyTaskPublisher.class);
         Clock clock = Clock.fixed(Instant.parse("2026-04-09T12:00:00Z"), ZoneOffset.UTC);
-        StaleDispatchRecoveryService service = new StaleDispatchRecoveryService(repository, readyPublisher, schedulerProperties(), clock);
+        StaleDispatchRecoveryService service = new StaleDispatchRecoveryService(repository, readyPublisher, schedulerProperties(), schedulerMetrics(), clock);
 
         long taskId = insertStaleDispatchTask("QUEUED", 1, 5, Instant.parse("2026-04-09T11:58:00Z"));
         org.mockito.Mockito.doThrow(new IllegalStateException("republish failed")).when(readyPublisher).publish(any(ReadyTaskMessage.class));
@@ -115,6 +117,10 @@ class StaleDispatchRecoveryIntegrationTest {
         properties.setDispatchTimeoutSeconds(60);
         properties.setReaperIntervalSeconds(10);
         return properties;
+    }
+
+    private SchedulerMetrics schedulerMetrics() {
+        return new SchedulerMetrics(new SimpleMeterRegistry());
     }
 
     private long insertStaleDispatchTask(String status, int attempts, int maxRetries, Instant dispatchedAt) {

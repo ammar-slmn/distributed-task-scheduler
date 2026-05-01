@@ -15,7 +15,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,metrics,prometheus
   endpoint:
     health:
       probes:
@@ -27,6 +27,9 @@ tasks:
   dispatch-interval-seconds: ${DISPATCH_INTERVAL_SECONDS}
   dispatch-timeout-seconds: ${DISPATCH_TIMEOUT_SECONDS}
   reaper-interval-seconds: ${REAPER_INTERVAL_SECONDS}
+  observability:
+    experiment-run-id: ${EXPERIMENT_RUN_ID:local}
+    tag-experiment-run-id: ${TAG_EXPERIMENT_RUN_ID:false}
   retry:
     backoff-base-ms: ${RETRY_BACKOFF_BASE_MS}
     backoff-multiplier: ${RETRY_BACKOFF_MULTIPLIER}

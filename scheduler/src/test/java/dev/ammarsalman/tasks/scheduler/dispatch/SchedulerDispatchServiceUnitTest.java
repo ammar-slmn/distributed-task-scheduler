@@ -13,10 +13,13 @@ import static org.mockito.Mockito.when;
 import dev.ammarsalman.tasks.common.DeadReason;
 import dev.ammarsalman.tasks.common.ExecutionMode;
 import dev.ammarsalman.tasks.common.TaskStatus;
+import dev.ammarsalman.tasks.common.observability.MetricNames;
 import dev.ammarsalman.tasks.scheduler.config.SchedulerProperties;
 import dev.ammarsalman.tasks.scheduler.kafka.SchedulerReadyTaskPublisher;
+import dev.ammarsalman.tasks.scheduler.metrics.SchedulerMetrics;
 import dev.ammarsalman.tasks.scheduler.repository.DispatchableTaskRecord;
 import dev.ammarsalman.tasks.scheduler.repository.TaskDispatchRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -33,7 +36,7 @@ class SchedulerDispatchServiceUnitTest {
     void dispatchDueTasksPublishesClaimedRowsUntilNoDueTasksRemain() {
         TaskDispatchRepository repository = mock(TaskDispatchRepository.class);
         SchedulerReadyTaskPublisher publisher = mock(SchedulerReadyTaskPublisher.class);
-        SchedulerDispatchService service = new SchedulerDispatchService(repository, publisher, schedulerProperties(2), clock);
+        SchedulerDispatchService service = new SchedulerDispatchService(repository, publisher, schedulerProperties(2), schedulerMetrics(), clock);
 
         DispatchableTaskRecord first = task(1L, TaskStatus.QUEUED, Instant.parse("2026-04-03T10:00:00Z"), "corr-1");
         DispatchableTaskRecord second = task(2L, TaskStatus.RETRYING, Instant.parse("2026-04-03T10:01:00Z"), "corr-2");
@@ -65,7 +68,7 @@ class SchedulerDispatchServiceUnitTest {
     void dispatchDueTasksRemainsModeNeutralInKafkaOnlyB2() {
         TaskDispatchRepository repository = mock(TaskDispatchRepository.class);
         SchedulerReadyTaskPublisher publisher = mock(SchedulerReadyTaskPublisher.class);
-        SchedulerDispatchService service = new SchedulerDispatchService(repository, publisher, schedulerProperties(2, ExecutionMode.KAFKA_ONLY_B2), clock);
+        SchedulerDispatchService service = new SchedulerDispatchService(repository, publisher, schedulerProperties(2, ExecutionMode.KAFKA_ONLY_B2), schedulerMetrics(), clock);
 
         DispatchableTaskRecord task = task(1L, TaskStatus.QUEUED, Instant.parse("2026-04-03T10:00:00Z"), "corr-1");
 
@@ -77,10 +80,33 @@ class SchedulerDispatchServiceUnitTest {
     }
 
     @Test
+    void dispatchDueTasksRecordsClaimAndPublishMetrics() {
+        TaskDispatchRepository repository = mock(TaskDispatchRepository.class);
+        SchedulerReadyTaskPublisher publisher = mock(SchedulerReadyTaskPublisher.class);
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+        SchedulerDispatchService service = new SchedulerDispatchService(
+                repository,
+                publisher,
+                schedulerProperties(10),
+                new SchedulerMetrics(meterRegistry),
+                clock);
+
+        DispatchableTaskRecord task = task(1L, TaskStatus.QUEUED, Instant.parse("2026-04-03T10:00:00Z"), "corr-1");
+        when(repository.claimDueTasks(10)).thenReturn(List.of(task), List.of());
+        when(repository.findById(1L)).thenReturn(Optional.of(task));
+
+        assertThat(service.dispatchDueTasks()).isEqualTo(1);
+
+        assertThat(meterRegistry.counter(MetricNames.SCHEDULER_CLAIMED_TOTAL).count()).isEqualTo(1.0);
+        assertThat(meterRegistry.counter(MetricNames.SCHEDULER_READY_PUBLISHED_TOTAL).count()).isEqualTo(1.0);
+        assertThat(meterRegistry.find("tasks.scheduler.claim.publish.gap").timer()).isNull();
+    }
+
+    @Test
     void dispatchDueTasksSkipsCancelledTaskAfterAuthoritativeRecheck() {
         TaskDispatchRepository repository = mock(TaskDispatchRepository.class);
         SchedulerReadyTaskPublisher publisher = mock(SchedulerReadyTaskPublisher.class);
-        SchedulerDispatchService service = new SchedulerDispatchService(repository, publisher, schedulerProperties(10), clock);
+        SchedulerDispatchService service = new SchedulerDispatchService(repository, publisher, schedulerProperties(10), schedulerMetrics(), clock);
 
         DispatchableTaskRecord claimed = task(1L, TaskStatus.QUEUED, Instant.parse("2026-04-03T10:00:00Z"), "corr-1");
         DispatchableTaskRecord cancelled = new DispatchableTaskRecord(
@@ -103,7 +129,7 @@ class SchedulerDispatchServiceUnitTest {
     void dispatchDueTasksThrowsWhenCancelledTaskDidNotClearClaimMarker() {
         TaskDispatchRepository repository = mock(TaskDispatchRepository.class);
         SchedulerReadyTaskPublisher publisher = mock(SchedulerReadyTaskPublisher.class);
-        SchedulerDispatchService service = new SchedulerDispatchService(repository, publisher, schedulerProperties(10), clock);
+        SchedulerDispatchService service = new SchedulerDispatchService(repository, publisher, schedulerProperties(10), schedulerMetrics(), clock);
 
         DispatchableTaskRecord claimed = task(1L, TaskStatus.QUEUED, Instant.parse("2026-04-03T10:00:00Z"), "corr-1");
         DispatchableTaskRecord cancelledWithoutClearingMarker = new DispatchableTaskRecord(
@@ -128,7 +154,7 @@ class SchedulerDispatchServiceUnitTest {
     void dispatchDueTasksStopsCurrentRunWhenPublishFails() {
         TaskDispatchRepository repository = mock(TaskDispatchRepository.class);
         SchedulerReadyTaskPublisher publisher = mock(SchedulerReadyTaskPublisher.class);
-        SchedulerDispatchService service = new SchedulerDispatchService(repository, publisher, schedulerProperties(10), clock);
+        SchedulerDispatchService service = new SchedulerDispatchService(repository, publisher, schedulerProperties(10), schedulerMetrics(), clock);
 
         DispatchableTaskRecord first = task(1L, TaskStatus.QUEUED, Instant.parse("2026-04-03T10:00:00Z"), "corr-1");
         DispatchableTaskRecord second = task(2L, TaskStatus.QUEUED, Instant.parse("2026-04-03T10:01:00Z"), "corr-2");
@@ -152,7 +178,7 @@ class SchedulerDispatchServiceUnitTest {
     void dispatchDueTasksThrowsWhenClaimMarkerNoLongerMatches() {
         TaskDispatchRepository repository = mock(TaskDispatchRepository.class);
         SchedulerReadyTaskPublisher publisher = mock(SchedulerReadyTaskPublisher.class);
-        SchedulerDispatchService service = new SchedulerDispatchService(repository, publisher, schedulerProperties(10), clock);
+        SchedulerDispatchService service = new SchedulerDispatchService(repository, publisher, schedulerProperties(10), schedulerMetrics(), clock);
 
         DispatchableTaskRecord claimed = task(1L, TaskStatus.QUEUED, Instant.parse("2026-04-03T10:00:00Z"), "corr-1");
         DispatchableTaskRecord mismatched = new DispatchableTaskRecord(
@@ -175,6 +201,10 @@ class SchedulerDispatchServiceUnitTest {
 
     private SchedulerProperties schedulerProperties(int claimBatchSize) {
         return schedulerProperties(claimBatchSize, ExecutionMode.HYBRID_LEASED);
+    }
+
+    private SchedulerMetrics schedulerMetrics() {
+        return new SchedulerMetrics(new SimpleMeterRegistry());
     }
 
     private SchedulerProperties schedulerProperties(int claimBatchSize, ExecutionMode mode) {

@@ -18,7 +18,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,metrics,prometheus
   endpoint:
     health:
       probes:
@@ -27,6 +27,9 @@ management:
 tasks:
   mode: ${MODE}
   max-retries-default: ${MAX_RETRIES_DEFAULT}
+  observability:
+    experiment-run-id: ${EXPERIMENT_RUN_ID:local}
+    tag-experiment-run-id: ${TAG_EXPERIMENT_RUN_ID:false}
   database:
     host: ${DB_HOST}
     port: ${DB_PORT}
