@@ -16,7 +16,9 @@ import dev.ammarsalman.tasks.worker.finalise.BaselineB2WorkerOutcomeHandler;
 import dev.ammarsalman.tasks.worker.handler.TaskHandlerRegistry;
 import dev.ammarsalman.tasks.worker.kafka.WorkerRuntimeSideEffectPublisher;
 import dev.ammarsalman.tasks.worker.lease.HybridLeaseManager;
+import dev.ammarsalman.tasks.worker.metrics.WorkerMetrics;
 import dev.ammarsalman.tasks.worker.repository.WorkerTaskRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.util.concurrent.ExecutorService;
 import org.junit.jupiter.api.Test;
@@ -83,6 +85,11 @@ class BaselineB2WorkerConfigurationUnitTest {
         @Bean
         WorkerTaskClassifier workerTaskClassifier() {
             return mock(WorkerTaskClassifier.class);
+        }
+
+        @Bean
+        WorkerMetrics workerMetrics(WorkerProperties workerProperties) {
+            return new WorkerMetrics(new SimpleMeterRegistry(), workerProperties);
         }
 
         @Bean

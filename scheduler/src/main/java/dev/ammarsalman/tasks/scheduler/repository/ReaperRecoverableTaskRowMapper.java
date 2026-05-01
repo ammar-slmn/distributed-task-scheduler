@@ -26,6 +26,7 @@ final class ReaperRecoverableTaskRowMapper implements RowMapper<ReaperRecoverabl
                 deadReason(resultSet.getString("dead_reason")),
                 resultSet.getString("correlation_id"),
                 toInstant(resultSet.getTimestamp("dead_side_effects_pending_at")),
+                toInstant(resultSet.getTimestamp("created_at")),
                 toInstant(resultSet.getTimestamp("finished_at")),
                 resultSet.getBoolean("due_now"));
     }

@@ -15,8 +15,10 @@ import dev.ammarsalman.tasks.common.message.TaskEventMessage;
 import dev.ammarsalman.tasks.scheduler.config.SchedulerProperties;
 import dev.ammarsalman.tasks.scheduler.kafka.SchedulerTaskDlqPublisher;
 import dev.ammarsalman.tasks.scheduler.kafka.SchedulerTaskEventPublisher;
+import dev.ammarsalman.tasks.scheduler.metrics.SchedulerMetrics;
 import dev.ammarsalman.tasks.scheduler.repository.ReaperRecoverableTaskRecord;
 import dev.ammarsalman.tasks.scheduler.repository.ReaperRecoveryRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -33,7 +35,7 @@ class OrphanExhaustedRecoveryServiceUnitTest {
         ReaperRecoveryRepository repository = mock(ReaperRecoveryRepository.class);
         SchedulerTaskEventPublisher eventPublisher = mock(SchedulerTaskEventPublisher.class);
         SchedulerTaskDlqPublisher dlqPublisher = mock(SchedulerTaskDlqPublisher.class);
-        OrphanExhaustedRecoveryService service = new OrphanExhaustedRecoveryService(repository, eventPublisher, dlqPublisher, schedulerProperties(), clock);
+        OrphanExhaustedRecoveryService service = new OrphanExhaustedRecoveryService(repository, eventPublisher, dlqPublisher, schedulerProperties(), schedulerMetrics(), clock);
 
         ReaperRecoverableTaskRecord candidate = orphanDeadCandidate(10L, null);
         ReaperRecoverableTaskRecord dead = orphanDeadCandidate(10L, clock.instant());
@@ -55,7 +57,7 @@ class OrphanExhaustedRecoveryServiceUnitTest {
         ReaperRecoveryRepository repository = mock(ReaperRecoveryRepository.class);
         SchedulerTaskEventPublisher eventPublisher = mock(SchedulerTaskEventPublisher.class);
         SchedulerTaskDlqPublisher dlqPublisher = mock(SchedulerTaskDlqPublisher.class);
-        OrphanExhaustedRecoveryService service = new OrphanExhaustedRecoveryService(repository, eventPublisher, dlqPublisher, schedulerProperties(), clock);
+        OrphanExhaustedRecoveryService service = new OrphanExhaustedRecoveryService(repository, eventPublisher, dlqPublisher, schedulerProperties(), schedulerMetrics(), clock);
 
         ReaperRecoverableTaskRecord dead = orphanDeadCandidate(11L, clock.instant());
 
@@ -74,7 +76,7 @@ class OrphanExhaustedRecoveryServiceUnitTest {
         ReaperRecoveryRepository repository = mock(ReaperRecoveryRepository.class);
         SchedulerTaskEventPublisher eventPublisher = mock(SchedulerTaskEventPublisher.class);
         SchedulerTaskDlqPublisher dlqPublisher = mock(SchedulerTaskDlqPublisher.class);
-        OrphanExhaustedRecoveryService service = new OrphanExhaustedRecoveryService(repository, eventPublisher, dlqPublisher, schedulerProperties(), clock);
+        OrphanExhaustedRecoveryService service = new OrphanExhaustedRecoveryService(repository, eventPublisher, dlqPublisher, schedulerProperties(), schedulerMetrics(), clock);
 
         ReaperRecoverableTaskRecord candidate = orphanDeadCandidate(12L, null);
 
@@ -93,7 +95,7 @@ class OrphanExhaustedRecoveryServiceUnitTest {
         ReaperRecoveryRepository repository = mock(ReaperRecoveryRepository.class);
         SchedulerTaskEventPublisher eventPublisher = mock(SchedulerTaskEventPublisher.class);
         SchedulerTaskDlqPublisher dlqPublisher = mock(SchedulerTaskDlqPublisher.class);
-        OrphanExhaustedRecoveryService service = new OrphanExhaustedRecoveryService(repository, eventPublisher, dlqPublisher, schedulerProperties(), clock);
+        OrphanExhaustedRecoveryService service = new OrphanExhaustedRecoveryService(repository, eventPublisher, dlqPublisher, schedulerProperties(), schedulerMetrics(), clock);
 
         ReaperRecoverableTaskRecord candidate = orphanDeadCandidate(13L, null);
 
@@ -115,6 +117,10 @@ class OrphanExhaustedRecoveryServiceUnitTest {
         properties.setDispatchTimeoutSeconds(60);
         properties.setReaperIntervalSeconds(10);
         return properties;
+    }
+
+    private SchedulerMetrics schedulerMetrics() {
+        return new SchedulerMetrics(new SimpleMeterRegistry());
     }
 
     private ReaperRecoverableTaskRecord orphanDeadCandidate(long id, Instant pendingAt) {

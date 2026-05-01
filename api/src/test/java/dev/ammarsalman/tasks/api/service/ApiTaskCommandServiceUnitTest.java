@@ -1,7 +1,7 @@
 package dev.ammarsalman.tasks.api.service;
 
 import static dev.ammarsalman.tasks.api.support.ApiServiceTestSupport.apiProperties;
-import static dev.ammarsalman.tasks.api.support.ApiServiceTestSupport.newMeterRegistry;
+import static dev.ammarsalman.tasks.api.support.ApiServiceTestSupport.newApiMetrics;
 import static dev.ammarsalman.tasks.api.support.ApiServiceTestSupport.storedTaskRecord;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -216,7 +216,7 @@ class ApiTaskCommandServiceUnitTest {
                 new TaskViewMapper(),
                 apiProperties(),
                 clock,
-                newMeterRegistry());
+                newApiMetrics());
     }
 
 }

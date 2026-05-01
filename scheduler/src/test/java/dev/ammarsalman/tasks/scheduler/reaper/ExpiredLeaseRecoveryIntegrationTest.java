@@ -17,8 +17,10 @@ import dev.ammarsalman.tasks.scheduler.config.SchedulerProperties;
 import dev.ammarsalman.tasks.scheduler.kafka.SchedulerReadyTaskPublisher;
 import dev.ammarsalman.tasks.scheduler.kafka.SchedulerTaskDlqPublisher;
 import dev.ammarsalman.tasks.scheduler.kafka.SchedulerTaskEventPublisher;
+import dev.ammarsalman.tasks.scheduler.metrics.SchedulerMetrics;
 import dev.ammarsalman.tasks.scheduler.repository.ReaperRecoveryRepository;
 import dev.ammarsalman.tasks.testsupport.db.PostgresIntegrationTestSupport;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -76,6 +78,7 @@ class ExpiredLeaseRecoveryIntegrationTest {
                 dlqPublisher,
                 retryBackoffCalculator(),
                 schedulerProperties(),
+                schedulerMetrics(),
                 Clock.fixed(Instant.parse("2026-04-09T12:00:00Z"), ZoneOffset.UTC));
 
         long taskId = insertRunningTask(1, 5, Instant.now().minusSeconds(30), null, null);
@@ -109,6 +112,7 @@ class ExpiredLeaseRecoveryIntegrationTest {
                 dlqPublisher,
                 retryBackoffCalculator(),
                 schedulerProperties(),
+                schedulerMetrics(),
                 Clock.fixed(Instant.parse("2026-04-09T12:00:00Z"), ZoneOffset.UTC));
 
         long taskId = insertRunningTask(5, 5, Instant.now().minusSeconds(30), null, null);
@@ -139,6 +143,7 @@ class ExpiredLeaseRecoveryIntegrationTest {
                 dlqPublisher,
                 retryBackoffCalculator(),
                 schedulerProperties(),
+                schedulerMetrics(),
                 Clock.fixed(Instant.parse("2026-04-09T12:00:00Z"), ZoneOffset.UTC));
 
         long taskId = insertDeadTaskWithPendingSideEffects();
@@ -172,6 +177,10 @@ class ExpiredLeaseRecoveryIntegrationTest {
 
     private RetryBackoffCalculator retryBackoffCalculator() {
         return new RetryBackoffCalculator(schedulerProperties().getRetry());
+    }
+
+    private SchedulerMetrics schedulerMetrics() {
+        return new SchedulerMetrics(new SimpleMeterRegistry());
     }
 
     private long insertRunningTask(int attempts, int maxRetries, Instant leaseExpiresAt, String deadReason, Timestamp pendingAt) {

@@ -1,7 +1,8 @@
 package dev.ammarsalman.tasks.api.service;
 
 import static dev.ammarsalman.tasks.api.support.ApiServiceTestSupport.fixedClock;
-import static dev.ammarsalman.tasks.api.support.ApiServiceTestSupport.newMeterRegistry;
+import static dev.ammarsalman.tasks.api.support.ApiServiceTestSupport.apiProperties;
+import static dev.ammarsalman.tasks.api.support.ApiServiceTestSupport.newApiMetrics;
 import static dev.ammarsalman.tasks.api.support.ApiServiceTestSupport.storedTaskRecord;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -12,10 +13,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import dev.ammarsalman.tasks.api.kafka.ApiReadyTaskPublisher;
+import dev.ammarsalman.tasks.api.metrics.ApiMetrics;
 import dev.ammarsalman.tasks.api.repository.StoredTaskRecord;
 import dev.ammarsalman.tasks.api.repository.TaskRecordRepository;
 import dev.ammarsalman.tasks.common.DeadReason;
 import dev.ammarsalman.tasks.common.TaskStatus;
+import dev.ammarsalman.tasks.common.observability.MetricNames;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
@@ -30,7 +33,7 @@ class ImmediateTaskDispatcherUnitTest {
     void returnsStoredTaskWhenTaskIsNotDueNow() throws Exception {
         TaskRecordRepository repository = mock(TaskRecordRepository.class);
         ApiReadyTaskPublisher readyPublisher = mock(ApiReadyTaskPublisher.class);
-        ImmediateTaskDispatcher dispatcher = new ImmediateTaskDispatcher(repository, readyPublisher, clock, newMeterRegistry());
+        ImmediateTaskDispatcher dispatcher = new ImmediateTaskDispatcher(repository, readyPublisher, clock, apiProperties(), newApiMetrics());
         StoredTaskRecord createdTask = storedTaskRecord().build();
 
         when(repository.isDueNow(42L)).thenReturn(false);
@@ -44,7 +47,9 @@ class ImmediateTaskDispatcherUnitTest {
     void publishesReadyTaskAndMarksDispatchedForImmediateTasks() throws Exception {
         TaskRecordRepository repository = mock(TaskRecordRepository.class);
         ApiReadyTaskPublisher readyPublisher = mock(ApiReadyTaskPublisher.class);
-        ImmediateTaskDispatcher dispatcher = new ImmediateTaskDispatcher(repository, readyPublisher, clock, newMeterRegistry());
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+        ImmediateTaskDispatcher dispatcher = new ImmediateTaskDispatcher(
+                repository, readyPublisher, clock, apiProperties(), new ApiMetrics(meterRegistry));
         StoredTaskRecord createdTask = storedTaskRecord().build();
         StoredTaskRecord dispatchedTask = storedTaskRecord().withDispatchedAt(Instant.parse("2026-03-26T10:15:30Z")).build();
 
@@ -56,6 +61,7 @@ class ImmediateTaskDispatcherUnitTest {
                 && message.taskType().equals("sleep")
                 && message.correlationId().equals("corr-existing")
                 && message.publishedAt().equals(Instant.parse("2026-03-26T10:15:30Z"))));
+        assertThat(meterRegistry.find(MetricNames.API_READY_PUBLISHED_TOTAL).counter().count()).isEqualTo(1.0);
     }
 
     @Test
@@ -63,7 +69,8 @@ class ImmediateTaskDispatcherUnitTest {
         TaskRecordRepository repository = mock(TaskRecordRepository.class);
         ApiReadyTaskPublisher readyPublisher = mock(ApiReadyTaskPublisher.class);
         SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
-        ImmediateTaskDispatcher dispatcher = new ImmediateTaskDispatcher(repository, readyPublisher, clock, meterRegistry);
+        ImmediateTaskDispatcher dispatcher = new ImmediateTaskDispatcher(
+                repository, readyPublisher, clock, apiProperties(), new ApiMetrics(meterRegistry));
         StoredTaskRecord createdTask = storedTaskRecord().build();
 
         when(repository.isDueNow(42L)).thenReturn(true);
@@ -72,14 +79,15 @@ class ImmediateTaskDispatcherUnitTest {
                 .publish(argThat(message -> true));
 
         assertThat(dispatcher.dispatchIfDueNow(createdTask)).isEqualTo(createdTask);
-        assertThat(meterRegistry.counter("tasks.api.publish.failure", "type", "ready_task").count()).isEqualTo(1.0);
         verify(repository, never()).markDispatched(42L);
+        assertThat(meterRegistry.find(MetricNames.API_READY_PUBLISH_FAILED_TOTAL).counter().count()).isEqualTo(1.0);
     }
 
     @Test
     void throwsWhenDispatchUpdateFailsAfterReadyPublish() throws Exception {
         TaskRecordRepository repository = mock(TaskRecordRepository.class);
-        ImmediateTaskDispatcher dispatcher = new ImmediateTaskDispatcher(repository, mock(ApiReadyTaskPublisher.class), clock, newMeterRegistry());
+        ImmediateTaskDispatcher dispatcher = new ImmediateTaskDispatcher(
+                repository, mock(ApiReadyTaskPublisher.class), clock, apiProperties(), newApiMetrics());
         StoredTaskRecord createdTask = storedTaskRecord().build();
 
         when(repository.isDueNow(42L)).thenReturn(true);
@@ -95,7 +103,7 @@ class ImmediateTaskDispatcherUnitTest {
     void returnsCancelledRepresentationWhenTaskIsCancelledAfterReadyPublishBeforeDispatchMark() throws Exception {
         TaskRecordRepository repository = mock(TaskRecordRepository.class);
         ApiReadyTaskPublisher readyPublisher = mock(ApiReadyTaskPublisher.class);
-        ImmediateTaskDispatcher dispatcher = new ImmediateTaskDispatcher(repository, readyPublisher, clock, newMeterRegistry());
+        ImmediateTaskDispatcher dispatcher = new ImmediateTaskDispatcher(repository, readyPublisher, clock, apiProperties(), newApiMetrics());
         StoredTaskRecord createdTask = storedTaskRecord().build();
         StoredTaskRecord cancelledTask = storedTaskRecord()
                 .withStatus(TaskStatus.DEAD)
@@ -114,7 +122,7 @@ class ImmediateTaskDispatcherUnitTest {
     void returnsRunningRepresentationWhenWorkerProgressWinsAfterReadyPublishBeforeDispatchMark() throws Exception {
         TaskRecordRepository repository = mock(TaskRecordRepository.class);
         ApiReadyTaskPublisher readyPublisher = mock(ApiReadyTaskPublisher.class);
-        ImmediateTaskDispatcher dispatcher = new ImmediateTaskDispatcher(repository, readyPublisher, clock, newMeterRegistry());
+        ImmediateTaskDispatcher dispatcher = new ImmediateTaskDispatcher(repository, readyPublisher, clock, apiProperties(), newApiMetrics());
         StoredTaskRecord createdTask = storedTaskRecord().build();
         StoredTaskRecord runningTask = storedTaskRecord()
                 .withStatus(TaskStatus.RUNNING)
@@ -132,7 +140,7 @@ class ImmediateTaskDispatcherUnitTest {
     void returnsWorkerOwnedDeadRepresentationWhenWorkerProgressWinsAfterReadyPublishBeforeDispatchMark() throws Exception {
         TaskRecordRepository repository = mock(TaskRecordRepository.class);
         ApiReadyTaskPublisher readyPublisher = mock(ApiReadyTaskPublisher.class);
-        ImmediateTaskDispatcher dispatcher = new ImmediateTaskDispatcher(repository, readyPublisher, clock, newMeterRegistry());
+        ImmediateTaskDispatcher dispatcher = new ImmediateTaskDispatcher(repository, readyPublisher, clock, apiProperties(), newApiMetrics());
         StoredTaskRecord createdTask = storedTaskRecord().build();
         StoredTaskRecord deadTask = storedTaskRecord()
                 .withStatus(TaskStatus.DEAD)

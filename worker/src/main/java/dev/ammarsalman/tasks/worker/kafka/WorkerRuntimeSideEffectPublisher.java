@@ -4,6 +4,8 @@ import dev.ammarsalman.tasks.common.EventType;
 import dev.ammarsalman.tasks.common.TaskStatus;
 import dev.ammarsalman.tasks.common.message.TaskDlqMessage;
 import dev.ammarsalman.tasks.common.message.TaskEventMessage;
+import dev.ammarsalman.tasks.common.observability.ObservabilityEvents;
+import dev.ammarsalman.tasks.worker.metrics.WorkerMetrics;
 import dev.ammarsalman.tasks.worker.repository.WorkerTaskRecord;
 import java.time.Clock;
 import java.util.UUID;
@@ -19,14 +21,17 @@ public class WorkerRuntimeSideEffectPublisher {
 
     private final WorkerTaskEventPublisher workerTaskEventPublisher;
     private final WorkerTaskDlqPublisher workerTaskDlqPublisher;
+    private final WorkerMetrics workerMetrics;
     private final Clock clock;
 
     public WorkerRuntimeSideEffectPublisher(
             WorkerTaskEventPublisher workerTaskEventPublisher,
             WorkerTaskDlqPublisher workerTaskDlqPublisher,
+            WorkerMetrics workerMetrics,
             Clock clock) {
         this.workerTaskEventPublisher = workerTaskEventPublisher;
         this.workerTaskDlqPublisher = workerTaskDlqPublisher;
+        this.workerMetrics = workerMetrics;
         this.clock = clock;
     }
 
@@ -51,15 +56,35 @@ public class WorkerRuntimeSideEffectPublisher {
     }
 
     public void publishRequiredDlq(WorkerTaskRecord task) {
-        workerTaskDlqPublisher.publish(new TaskDlqMessage(
-                task.id(),
-                task.taskType(),
-                task.deadReason(),
-                task.lastError(),
-                task.attempts(),
-                task.maxRetries(),
-                task.correlationId(),
-                clock.instant()));
+        try {
+            workerTaskDlqPublisher.publish(new TaskDlqMessage(
+                    task.id(),
+                    task.taskType(),
+                    task.deadReason(),
+                    task.lastError(),
+                    task.attempts(),
+                    task.maxRetries(),
+                    task.correlationId(),
+                    clock.instant()));
+            workerMetrics.recordDlqPublishSuccess(task.deadReason());
+            LOGGER.info("event={}, service=worker, mode={}, experiment_run_id={}, task_id={}, correlation_id={}, reason={}",
+                    ObservabilityEvents.TASK_DLQ_PUBLISHED,
+                    workerMetrics.mode(),
+                    workerMetrics.experimentRunId(),
+                    task.id(),
+                    task.correlationId(),
+                    task.deadReason());
+        } catch (RuntimeException exception) {
+            LOGGER.warn("event={}, service=worker, mode={}, experiment_run_id={}, task_id={}, correlation_id={}, reason={}",
+                    ObservabilityEvents.TASK_DLQ_PUBLISH_FAILED,
+                    workerMetrics.mode(),
+                    workerMetrics.experimentRunId(),
+                    task.id(),
+                    task.correlationId(),
+                    task.deadReason(),
+                    exception);
+            throw exception;
+        }
     }
 
     private void publishEventBestEffort(TaskEventMessage message) {

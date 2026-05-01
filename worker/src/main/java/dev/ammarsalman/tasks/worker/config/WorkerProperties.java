@@ -3,6 +3,7 @@ package dev.ammarsalman.tasks.worker.config;
 import dev.ammarsalman.tasks.common.ExecutionMode;
 import dev.ammarsalman.tasks.common.config.DatabaseProperties;
 import dev.ammarsalman.tasks.common.config.KafkaProperties;
+import dev.ammarsalman.tasks.common.config.ObservabilityProperties;
 import dev.ammarsalman.tasks.common.config.RetryProperties;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
@@ -25,6 +26,9 @@ public class WorkerProperties {
 
     @Valid
     private final RetryProperties retry = new RetryProperties();
+
+    @Valid
+    private final ObservabilityProperties observability = new ObservabilityProperties();
 
     @Valid
     private final WorkerRuntimeProperties worker = new WorkerRuntimeProperties();
@@ -52,6 +56,10 @@ public class WorkerProperties {
 
     public RetryProperties getRetry() {
         return retry;
+    }
+
+    public ObservabilityProperties getObservability() {
+        return observability;
     }
 
     public WorkerRuntimeProperties getWorker() {

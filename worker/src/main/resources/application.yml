@@ -15,7 +15,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,metrics,prometheus
   endpoint:
     health:
       probes:
@@ -26,6 +26,9 @@ tasks:
   lease-duration-seconds: ${LEASE_DURATION_SECONDS:}
   lease-renew-seconds: ${LEASE_RENEW_SECONDS:}
   max-retries-default: ${MAX_RETRIES_DEFAULT}
+  observability:
+    experiment-run-id: ${EXPERIMENT_RUN_ID:local}
+    tag-experiment-run-id: ${TAG_EXPERIMENT_RUN_ID:false}
   retry:
     backoff-base-ms: ${RETRY_BACKOFF_BASE_MS}
     backoff-multiplier: ${RETRY_BACKOFF_MULTIPLIER}

@@ -8,6 +8,7 @@ import dev.ammarsalman.tasks.worker.execution.WorkerProcessingDecision;
 import dev.ammarsalman.tasks.worker.execution.WorkerRecordDecision;
 import dev.ammarsalman.tasks.worker.execution.WorkerTaskClassifier;
 import dev.ammarsalman.tasks.worker.kafka.WorkerRuntimeSideEffectPublisher;
+import dev.ammarsalman.tasks.worker.metrics.WorkerMetrics;
 import dev.ammarsalman.tasks.worker.repository.WorkerTaskRecord;
 import dev.ammarsalman.tasks.worker.repository.WorkerTaskRepository;
 import java.util.Optional;
@@ -22,17 +23,20 @@ public class BaselineB2WorkerOutcomeHandler {
     private final WorkerTaskClassifier workerTaskClassifier;
     private final WorkerRuntimeSideEffectPublisher sideEffectPublisher;
     private final RetryBackoffCalculator retryBackoffCalculator;
+    private final WorkerMetrics workerMetrics;
 
     public BaselineB2WorkerOutcomeHandler(
             WorkerTaskRepository workerTaskRepository,
             WorkerTaskClassifier workerTaskClassifier,
             WorkerRuntimeSideEffectPublisher sideEffectPublisher,
-            RetryBackoffCalculator retryBackoffCalculator
+            RetryBackoffCalculator retryBackoffCalculator,
+            WorkerMetrics workerMetrics
     ) {
         this.workerTaskRepository = workerTaskRepository;
         this.workerTaskClassifier = workerTaskClassifier;
         this.sideEffectPublisher = sideEffectPublisher;
         this.retryBackoffCalculator = retryBackoffCalculator;
+        this.workerMetrics = workerMetrics;
     }
 
     public WorkerProcessingDecision handle(WorkerTaskRecord runningTask, TaskExecutionOutcome executionOutcome) {
@@ -47,11 +51,13 @@ public class BaselineB2WorkerOutcomeHandler {
     private WorkerProcessingDecision finalizeSuccess(WorkerTaskRecord runningTask, JsonNode result) {
         Optional<WorkerTaskRecord> succeededTask = workerTaskRepository.b2FinalizeSuccess(runningTask.id(), result);
         if (succeededTask.isEmpty()) {
+            workerMetrics.recordGuardedFinaliseMiss();
             return decisionFromReclassification(workerTaskClassifier.reclassifyAfterGuardMiss(
                     runningTask.id(),
                     "guarded B2 success finalise affected 0 rows"));
         }
 
+        workerMetrics.recordTaskCompleted(succeededTask.get(), "succeeded");
         sideEffectPublisher.publishSucceededBestEffort(succeededTask.get());
         return WorkerProcessingDecision.acknowledge("authoritative B2 success finalise persisted");
     }
@@ -64,12 +70,15 @@ public class BaselineB2WorkerOutcomeHandler {
                 DeadReason.UNKNOWN,
                 lastError);
         if (deadTask.isEmpty()) {
+            workerMetrics.recordGuardedFinaliseMiss();
             LOGGER.warn("B2 guard missed before invalid-contract dead transition for taskId={}", runningTask.id());
             return decisionFromReclassification(workerTaskClassifier.reclassifyAfterGuardMiss(
                     runningTask.id(),
                     "guarded B2 invalid-contract dead transition affected 0 rows"));
         }
 
+        workerMetrics.recordTaskDead(deadTask.get());
+        workerMetrics.recordTaskCompleted(deadTask.get(), "dead");
         sideEffectPublisher.publishDeadBestEffort(deadTask.get());
         sideEffectPublisher.publishRequiredDlq(deadTask.get());
         return WorkerProcessingDecision.acknowledge("authoritative B2 invalid-contract dead transition persisted");
@@ -85,12 +94,14 @@ public class BaselineB2WorkerOutcomeHandler {
                     backoffMs,
                     lastError);
             if (retryingTask.isEmpty()) {
+                workerMetrics.recordGuardedFinaliseMiss();
                 LOGGER.warn("B2 guard missed before retry transition for taskId={}", runningTask.id());
                 return decisionFromReclassification(workerTaskClassifier.reclassifyAfterGuardMiss(
                         runningTask.id(),
                         "guarded B2 retry transition affected 0 rows"));
             }
 
+            workerMetrics.recordRetryScheduled(retryingTask.get(), "retryable_failure");
             sideEffectPublisher.publishRetryingBestEffort(retryingTask.get());
             return WorkerProcessingDecision.acknowledge("authoritative B2 retry transition persisted");
         }
@@ -100,12 +111,15 @@ public class BaselineB2WorkerOutcomeHandler {
                 DeadReason.MAX_RETRIES_EXCEEDED,
                 lastError);
         if (deadTask.isEmpty()) {
+            workerMetrics.recordGuardedFinaliseMiss();
             LOGGER.warn("B2 guard missed before exhausted dead transition for taskId={}", runningTask.id());
             return decisionFromReclassification(workerTaskClassifier.reclassifyAfterGuardMiss(
                     runningTask.id(),
                     "guarded B2 exhausted dead transition affected 0 rows"));
         }
 
+        workerMetrics.recordTaskDead(deadTask.get());
+        workerMetrics.recordTaskCompleted(deadTask.get(), "dead");
         sideEffectPublisher.publishDeadBestEffort(deadTask.get());
         sideEffectPublisher.publishRequiredDlq(deadTask.get());
         return WorkerProcessingDecision.acknowledge("authoritative B2 exhausted dead transition persisted");

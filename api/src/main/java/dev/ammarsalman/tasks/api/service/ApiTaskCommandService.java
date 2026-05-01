@@ -7,6 +7,7 @@ import dev.ammarsalman.tasks.api.dto.TaskSubmissionResult;
 import dev.ammarsalman.tasks.api.dto.TaskView;
 import dev.ammarsalman.tasks.api.kafka.ApiReadyTaskPublisher;
 import dev.ammarsalman.tasks.api.kafka.ApiTaskEventPublisher;
+import dev.ammarsalman.tasks.api.metrics.ApiMetrics;
 import dev.ammarsalman.tasks.api.repository.NewTaskRecord;
 import dev.ammarsalman.tasks.api.repository.StoredTaskRecord;
 import dev.ammarsalman.tasks.api.repository.TaskCancelDecision;
@@ -14,8 +15,7 @@ import dev.ammarsalman.tasks.api.repository.TaskCancelOutcome;
 import dev.ammarsalman.tasks.api.repository.TaskRecordRepository;
 import dev.ammarsalman.tasks.common.EventType;
 import dev.ammarsalman.tasks.common.message.TaskEventMessage;
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.MeterRegistry;
+import dev.ammarsalman.tasks.common.observability.ObservabilityEvents;
 import java.time.Clock;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -36,8 +36,7 @@ public class ApiTaskCommandService implements TaskCommandService {
     private final ImmediateTaskDispatcher immediateTaskDispatcher;
     private final ApiProperties apiProperties;
     private final Clock clock;
-    private final Counter taskSubmittedPublishFailureCounter;
-    private final Counter taskCancelledPublishFailureCounter;
+    private final ApiMetrics apiMetrics;
 
     public ApiTaskCommandService(
             TaskRecordRepository taskRecordRepository,
@@ -46,18 +45,17 @@ public class ApiTaskCommandService implements TaskCommandService {
             TaskViewMapper taskViewMapper,
             ApiProperties apiProperties,
             Clock clock,
-            MeterRegistry meterRegistry) {
+            ApiMetrics apiMetrics) {
 
 
         this.taskRecordRepository = taskRecordRepository;
         this.taskEventPublisher = taskEventPublisher;
         this.taskViewMapper = taskViewMapper;
         this.idempotencyReplayMatcher = new IdempotencyReplayMatcher();
-        this.immediateTaskDispatcher = new ImmediateTaskDispatcher(taskRecordRepository, readyTaskPublisher, clock, meterRegistry);
+        this.immediateTaskDispatcher = new ImmediateTaskDispatcher(taskRecordRepository, readyTaskPublisher, clock, apiProperties, apiMetrics);
         this.apiProperties = apiProperties;
         this.clock = clock;
-        this.taskSubmittedPublishFailureCounter = meterRegistry.counter("tasks.api.publish.failure", "type", "task_submitted");
-        this.taskCancelledPublishFailureCounter = meterRegistry.counter("tasks.api.publish.failure", "type", "task_cancelled");
+        this.apiMetrics = apiMetrics;
     }
 
     @Override
@@ -65,53 +63,93 @@ public class ApiTaskCommandService implements TaskCommandService {
         String effectiveCorrelationId = (correlationId == null || correlationId.isBlank())
                 ? UUID.randomUUID().toString()
                 : correlationId;
+        LOGGER.info("event={}, service=api, mode={}, experiment_run_id={}, correlation_id={}, idempotency_key={}, task_type={}",
+                ObservabilityEvents.TASK_SUBMIT_RECEIVED,
+                apiProperties.getMode(),
+                apiProperties.getObservability().getExperimentRunId(),
+                effectiveCorrelationId,
+                request.idempotencyKey(),
+                request.taskType());
 
-        StoredTaskRecord storedTask;
         try {
-            storedTask = taskRecordRepository.insert(new NewTaskRecord(
+            StoredTaskRecord storedTask = taskRecordRepository.insert(new NewTaskRecord(
                     request.taskType(),
                     request.payload(),
                     request.scheduledTime(),
                     request.idempotencyKey(),
                     effectiveCorrelationId,
                     defaultMaxRetries()));
+            apiMetrics.recordTaskSubmitted(storedTask);
+            LOGGER.info("event={}, service=api, mode={}, experiment_run_id={}, task_id={}, correlation_id={}, status_after={}",
+                    ObservabilityEvents.TASK_SUBMIT_PERSISTED,
+                    apiProperties.getMode(),
+                    apiProperties.getObservability().getExperimentRunId(),
+                    storedTask.id(),
+                    storedTask.correlationId(),
+                    storedTask.status());
+
+            try {
+                taskEventPublisher.publish(submittedEvent(storedTask));
+            } catch (RuntimeException exception) {
+                LOGGER.warn("event={}, service=api, mode={}, experiment_run_id={}, task_id={}, correlation_id={}, reason=task_submitted_event_publish_failed",
+                        ObservabilityEvents.TASK_SUBMIT_PUBLISH_FAILED,
+                        apiProperties.getMode(),
+                        apiProperties.getObservability().getExperimentRunId(),
+                        storedTask.id(),
+                        storedTask.correlationId(),
+                        exception);
+                return createdResult(storedTask);
+            }
+
+            return createdResult(immediateTaskDispatcher.dispatchIfDueNow(storedTask));
         } catch (DuplicateKeyException exception) {
-            return handleDuplicateIdempotency(request, exception);
+            try {
+                return handleDuplicateIdempotency(request, exception);
+            } catch (TaskIdempotencyConflictException conflictException) {
+                throw conflictException;
+            }
         }
-
-        try {
-            taskEventPublisher.publish(submittedEvent(storedTask));
-        } catch (RuntimeException exception) {
-            taskSubmittedPublishFailureCounter.increment();
-            LOGGER.warn("Task submitted event publish failed for task {}", storedTask.id(), exception);
-            return createdResult(storedTask);
-        }
-
-        return createdResult(immediateTaskDispatcher.dispatchIfDueNow(storedTask));
     }
 
     @Override
     public TaskView cancel(long taskId) {
-        TaskCancelDecision cancelDecision = taskRecordRepository.cancel(taskId)
-                .orElseThrow(() -> new TaskNotFoundException("Task %d was not found".formatted(taskId)));
+        try {
+            TaskCancelDecision cancelDecision = taskRecordRepository.cancel(taskId)
+                    .orElseThrow(() -> new TaskNotFoundException("Task %d was not found".formatted(taskId)));
 
-        if (cancelDecision.outcome() == TaskCancelOutcome.ACTIVE_RUNNING) {
-            throw new TaskConflictException("Task is actively running");
+            if (cancelDecision.outcome() == TaskCancelOutcome.ACTIVE_RUNNING) {
+                throw new TaskConflictException("Task is actively running");
+            }
+
+            if (cancelDecision.outcome() == TaskCancelOutcome.CANCELLED_NOW) {
+                publishCancelledEvent(cancelDecision.task());
+                apiMetrics.recordTaskCompleted(cancelDecision.task(), "cancelled");
+                LOGGER.info("event={}, service=api, mode={}, experiment_run_id={}, task_id={}, correlation_id={}, status_after={}",
+                        ObservabilityEvents.TASK_CANCELLED,
+                        apiProperties.getMode(),
+                        apiProperties.getObservability().getExperimentRunId(),
+                        cancelDecision.task().id(),
+                        cancelDecision.task().correlationId(),
+                        cancelDecision.task().status());
+            }
+
+            return taskViewMapper.toTaskView(cancelDecision.task());
+        } catch (TaskNotFoundException exception) {
+            throw exception;
         }
-
-        if (cancelDecision.outcome() == TaskCancelOutcome.CANCELLED_NOW) {
-            publishCancelledEvent(cancelDecision.task());
-        }
-
-        return taskViewMapper.toTaskView(cancelDecision.task());
     }
 
     private void publishCancelledEvent(StoredTaskRecord cancelledTask) {
         try {
             taskEventPublisher.publish(cancelledEvent(cancelledTask));
         } catch (RuntimeException exception) {
-            taskCancelledPublishFailureCounter.increment();
-            LOGGER.warn("Task cancelled event publish failed for task {}", cancelledTask.id(), exception);
+            LOGGER.warn("event={}, service=api, mode={}, experiment_run_id={}, task_id={}, correlation_id={}, reason=task_cancelled_event_publish_failed",
+                    ObservabilityEvents.TASK_CANCEL_PUBLISH_FAILED,
+                    apiProperties.getMode(),
+                    apiProperties.getObservability().getExperimentRunId(),
+                    cancelledTask.id(),
+                    cancelledTask.correlationId(),
+                    exception);
         }
     }
 
@@ -125,9 +163,23 @@ public class ApiTaskCommandService implements TaskCommandService {
                 .orElseThrow(() -> new IllegalStateException("Duplicate idempotency key was raised but no existing task was found for key %s".formatted(idempotencyKey), exception));
 
         if (!idempotencyReplayMatcher.matches(request, existingTask)) {
+            LOGGER.info("event={}, service=api, mode={}, experiment_run_id={}, task_id={}, correlation_id={}, idempotency_key={}",
+                    ObservabilityEvents.TASK_SUBMIT_IDEMPOTENCY_CONFLICT,
+                    apiProperties.getMode(),
+                    apiProperties.getObservability().getExperimentRunId(),
+                    existingTask.id(),
+                    existingTask.correlationId(),
+                    idempotencyKey);
             throw new TaskIdempotencyConflictException("Idempotency key already exists for a different task submission");
         }
 
+        LOGGER.info("event={}, service=api, mode={}, experiment_run_id={}, task_id={}, correlation_id={}, idempotency_key={}",
+                ObservabilityEvents.TASK_SUBMIT_IDEMPOTENT_REPLAY,
+                apiProperties.getMode(),
+                apiProperties.getObservability().getExperimentRunId(),
+                existingTask.id(),
+                existingTask.correlationId(),
+                idempotencyKey);
         return new TaskSubmissionResult(TaskSubmissionOutcome.IDEMPOTENT_REPLAY, taskViewMapper.toTaskView(existingTask));
     }
 

@@ -11,6 +11,7 @@ SELECT t.id,
        t.dead_reason,
        t.correlation_id,
        t.dead_side_effects_pending_at,
+       t.created_at,
        t.finished_at,
        (t.scheduled_time <= NOW()) AS due_now
 FROM tasks t

@@ -8,6 +8,7 @@ import dev.ammarsalman.tasks.worker.execution.WorkerRecordDecision;
 import dev.ammarsalman.tasks.worker.execution.WorkerTaskClassifier;
 import dev.ammarsalman.tasks.worker.kafka.WorkerRuntimeSideEffectPublisher;
 import dev.ammarsalman.tasks.worker.lease.HybridLeaseManager;
+import dev.ammarsalman.tasks.worker.metrics.WorkerMetrics;
 import dev.ammarsalman.tasks.worker.repository.WorkerTaskRecord;
 import dev.ammarsalman.tasks.worker.repository.WorkerTaskRepository;
 import dev.ammarsalman.tasks.common.retry.RetryBackoffCalculator;
@@ -24,19 +25,22 @@ public class WorkerOutcomeHandler {
     private final WorkerRuntimeSideEffectPublisher sideEffectPublisher;
     private final RetryBackoffCalculator retryBackoffCalculator;
     private final HybridLeaseManager hybridLeaseManager;
+    private final WorkerMetrics workerMetrics;
 
     public WorkerOutcomeHandler(
             WorkerTaskRepository workerTaskRepository,
             WorkerTaskClassifier workerTaskClassifier,
             WorkerRuntimeSideEffectPublisher sideEffectPublisher,
             RetryBackoffCalculator retryBackoffCalculator,
-            HybridLeaseManager hybridLeaseManager
+            HybridLeaseManager hybridLeaseManager,
+            WorkerMetrics workerMetrics
     ) {
         this.workerTaskRepository = workerTaskRepository;
         this.workerTaskClassifier = workerTaskClassifier;
         this.sideEffectPublisher = sideEffectPublisher;
         this.retryBackoffCalculator = retryBackoffCalculator;
         this.hybridLeaseManager = hybridLeaseManager;
+        this.workerMetrics = workerMetrics;
     }
 
     public WorkerProcessingDecision handle(WorkerTaskRecord runningTask, TaskExecutionOutcome executionOutcome) {
@@ -51,11 +55,13 @@ public class WorkerOutcomeHandler {
     private WorkerProcessingDecision finalizeSuccess(WorkerTaskRecord runningTask, JsonNode result) {
         Optional<WorkerTaskRecord> succeededTask = workerTaskRepository.finalizeSuccess(runningTask.id(), hybridLeaseManager.workerIdentity(), result);
         if (succeededTask.isEmpty()) {
+            workerMetrics.recordGuardedFinaliseMiss();
             return decisionFromReclassification(workerTaskClassifier.reclassifyAfterGuardMiss(
                     runningTask.id(),
                     "guarded success finalise affected 0 rows"));
         }
 
+        workerMetrics.recordTaskCompleted(succeededTask.get(), "succeeded");
         sideEffectPublisher.publishSucceededBestEffort(succeededTask.get());
         return WorkerProcessingDecision.acknowledge("authoritative success finalise persisted");
     }
@@ -69,10 +75,13 @@ public class WorkerOutcomeHandler {
                 DeadReason.UNKNOWN,
                 lastError);
         if (deadTask.isEmpty()) {
+            workerMetrics.recordGuardedFinaliseMiss();
             LOGGER.warn("Worker lost authority before invalid-contract dead transition for taskId={}", runningTask.id());
             return WorkerProcessingDecision.noAck("lost authority before invalid-contract dead transition");
         }
 
+        workerMetrics.recordTaskDead(deadTask.get());
+        workerMetrics.recordTaskCompleted(deadTask.get(), "dead");
         sideEffectPublisher.publishDeadBestEffort(deadTask.get());
         sideEffectPublisher.publishRequiredDlq(deadTask.get());
         return WorkerProcessingDecision.acknowledge("authoritative invalid-contract dead transition persisted");
@@ -90,10 +99,12 @@ public class WorkerOutcomeHandler {
                     lastError
             );
             if (retryingTask.isEmpty()) {
+                workerMetrics.recordGuardedFinaliseMiss();
                 LOGGER.warn("Worker lost authority before retry transition for taskId={}", runningTask.id());
                 return WorkerProcessingDecision.noAck("lost authority before retry transition");
             }
 
+            workerMetrics.recordRetryScheduled(retryingTask.get(), "retryable_failure");
             sideEffectPublisher.publishRetryingBestEffort(retryingTask.get());
             return WorkerProcessingDecision.acknowledge("authoritative retry transition persisted");
         }
@@ -105,10 +116,13 @@ public class WorkerOutcomeHandler {
                 lastError
         );
         if (deadTask.isEmpty()) {
+            workerMetrics.recordGuardedFinaliseMiss();
             LOGGER.warn("Worker lost authority before exhausted dead transition for taskId={}", runningTask.id());
             return WorkerProcessingDecision.noAck("lost authority before exhausted dead transition");
         }
 
+        workerMetrics.recordTaskDead(deadTask.get());
+        workerMetrics.recordTaskCompleted(deadTask.get(), "dead");
         sideEffectPublisher.publishDeadBestEffort(deadTask.get());
         sideEffectPublisher.publishRequiredDlq(deadTask.get());
         return WorkerProcessingDecision.acknowledge("authoritative exhausted dead transition persisted");

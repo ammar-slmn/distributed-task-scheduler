@@ -1,13 +1,14 @@
 package dev.ammarsalman.tasks.api.service;
 
+import dev.ammarsalman.tasks.api.config.ApiProperties;
 import dev.ammarsalman.tasks.api.kafka.ApiReadyTaskPublisher;
+import dev.ammarsalman.tasks.api.metrics.ApiMetrics;
 import dev.ammarsalman.tasks.api.repository.StoredTaskRecord;
 import dev.ammarsalman.tasks.api.repository.TaskRecordRepository;
 import dev.ammarsalman.tasks.common.DeadReason;
 import dev.ammarsalman.tasks.common.TaskStatus;
 import dev.ammarsalman.tasks.common.message.ReadyTaskMessage;
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.MeterRegistry;
+import dev.ammarsalman.tasks.common.observability.ObservabilityEvents;
 import java.time.Clock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,18 +20,21 @@ final class ImmediateTaskDispatcher {
     private final TaskRecordRepository taskRecordRepository;
     private final ApiReadyTaskPublisher readyTaskPublisher;
     private final Clock clock;
-    private final Counter readyTaskPublishFailureCounter;
+    private final ApiProperties apiProperties;
+    private final ApiMetrics apiMetrics;
 
     ImmediateTaskDispatcher(
             TaskRecordRepository taskRecordRepository,
             ApiReadyTaskPublisher readyTaskPublisher,
             Clock clock,
-            MeterRegistry meterRegistry) {
+            ApiProperties apiProperties,
+            ApiMetrics apiMetrics) {
 
         this.taskRecordRepository = taskRecordRepository;
         this.readyTaskPublisher = readyTaskPublisher;
         this.clock = clock;
-        this.readyTaskPublishFailureCounter = meterRegistry.counter("tasks.api.publish.failure", "type", "ready_task");
+        this.apiProperties = apiProperties;
+        this.apiMetrics = apiMetrics;
     }
 
     StoredTaskRecord dispatchIfDueNow(StoredTaskRecord storedTask) {
@@ -44,11 +48,25 @@ final class ImmediateTaskDispatcher {
                     storedTask.taskType(),
                     storedTask.correlationId(),
                     clock.instant()));
+            apiMetrics.recordReadyPublishSuccess();
         } catch (RuntimeException exception) {
-            readyTaskPublishFailureCounter.increment();
-            LOGGER.warn("Ready task publish failed for task {}", storedTask.id(), exception);
+            apiMetrics.recordReadyPublishFailure();
+            LOGGER.warn("event={}, service=api, mode={}, experiment_run_id={}, task_id={}, correlation_id={}, reason=ready_publish_failed",
+                    ObservabilityEvents.TASK_READY_PUBLISH_FAILED,
+                    apiProperties.getMode(),
+                    apiProperties.getObservability().getExperimentRunId(),
+                    storedTask.id(),
+                    storedTask.correlationId(),
+                    exception);
             return storedTask;
         }
+
+        LOGGER.info("event={}, service=api, mode={}, experiment_run_id={}, task_id={}, correlation_id={}",
+                ObservabilityEvents.TASK_READY_PUBLISHED,
+                apiProperties.getMode(),
+                apiProperties.getObservability().getExperimentRunId(),
+                storedTask.id(),
+                storedTask.correlationId());
 
         return taskRecordRepository.markDispatched(storedTask.id())
                 .orElseGet(() -> resolvePostReadyPublishState(storedTask.id()));
@@ -72,4 +90,5 @@ final class ImmediateTaskDispatcher {
     private boolean isWorkerOwnedDeadState(StoredTaskRecord currentTask) {
         return currentTask.status() == TaskStatus.DEAD && currentTask.deadReason() != null && currentTask.deadReason() != DeadReason.CANCELLED;
     }
+
 }

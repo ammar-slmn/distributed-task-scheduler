@@ -6,12 +6,15 @@ import dev.ammarsalman.tasks.common.kafka.TaskJsonSupport;
 import dev.ammarsalman.tasks.common.message.ReadyTaskMessage;
 import dev.ammarsalman.tasks.common.message.TaskDlqMessage;
 import dev.ammarsalman.tasks.common.message.TaskEventMessage;
+import dev.ammarsalman.tasks.common.observability.MetricTags;
 import dev.ammarsalman.tasks.common.retry.RetryBackoffCalculator;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.util.HashMap;
 import java.util.Map;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringSerializer;
+import org.springframework.boot.actuate.autoconfigure.metrics.MeterRegistryCustomizer;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -26,6 +29,16 @@ public class SchedulerConfiguration {
     @Bean
     public Clock clock() {
         return Clock.systemUTC();
+    }
+
+    @Bean
+    public MeterRegistryCustomizer<MeterRegistry> schedulerCommonTags(SchedulerProperties schedulerProperties) {
+        return registry -> {
+            registry.config().commonTags(MetricTags.SERVICE, "scheduler", MetricTags.MODE, schedulerProperties.getMode().name());
+            if (schedulerProperties.getObservability().isTagExperimentRunId()) {
+                registry.config().commonTags(MetricTags.EXPERIMENT_RUN_ID, schedulerProperties.getObservability().getExperimentRunId());
+            }
+        };
     }
 
     @Bean
