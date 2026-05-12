@@ -5,13 +5,6 @@ import java.util.Locale;
 
 public final class ObservabilityTagValues {
 
-    public static final String API = "api";
-    public static final String ERROR = "error";
-    public static final String REAPER = "reaper";
-    public static final String SCHEDULER = "scheduler";
-    public static final String SUCCESS = "success";
-    public static final String WORKER = "worker";
-
     public static String normalise(String value) {
         if (value == null || value.isBlank()) {
             return "unknown";

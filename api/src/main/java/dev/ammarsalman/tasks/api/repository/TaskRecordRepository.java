@@ -4,14 +4,11 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.ammarsalman.tasks.common.kafka.TaskJsonSupport;
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
+import dev.ammarsalman.tasks.common.sql.SqlResourceLoader;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Optional;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -20,12 +17,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 public class TaskRecordRepository {
 
-    private static final String INSERT_TASK_SQL = loadSql("db/queries/api/task_insert.sql");
-    private static final String FIND_TASK_BY_ID_SQL = loadSql("db/queries/api/task_lookup_by_id.sql");
-    private static final String FIND_TASK_BY_IDEMPOTENCY_KEY_SQL = loadSql("db/queries/api/task_lookup_by_idempotency_key.sql");
-    private static final String IS_TASK_DUE_NOW_SQL = loadSql("db/queries/api/task_is_due_now.sql");
-    private static final String MARK_DISPATCHED_SQL = loadSql("db/queries/api/task_mark_dispatched.sql");
-    private static final String CANCEL_TASK_SQL = loadSql("db/queries/api/task_cancel.sql");
+    private static final String INSERT_TASK_SQL = SqlResourceLoader.load("db/queries/api/task_insert.sql");
+    private static final String FIND_TASK_BY_ID_SQL = SqlResourceLoader.load("db/queries/api/task_lookup_by_id.sql");
+    private static final String FIND_TASK_BY_IDEMPOTENCY_KEY_SQL = SqlResourceLoader.load("db/queries/api/task_lookup_by_idempotency_key.sql");
+    private static final String IS_TASK_DUE_NOW_SQL = SqlResourceLoader.load("db/queries/api/task_is_due_now.sql");
+    private static final String MARK_DISPATCHED_SQL = SqlResourceLoader.load("db/queries/api/task_mark_dispatched.sql");
+    private static final String CANCEL_TASK_SQL = SqlResourceLoader.load("db/queries/api/task_cancel.sql");
 
     private final NamedParameterJdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
@@ -113,13 +110,5 @@ public class TaskRecordRepository {
 
     private OffsetDateTime toOffsetDateTime(Instant instant) {
         return instant == null ? null : OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
-    }
-
-    private static String loadSql(String resourcePath) {
-        try (InputStream inputStream = new ClassPathResource(resourcePath).getInputStream()) {
-            return new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
-        } catch (IOException exception) {
-            throw new IllegalStateException("Failed to load SQL resource: " + resourcePath, exception);
-        }
     }
 }
