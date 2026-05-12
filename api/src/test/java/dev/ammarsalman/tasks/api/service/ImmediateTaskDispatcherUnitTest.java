@@ -84,7 +84,7 @@ class ImmediateTaskDispatcherUnitTest {
     }
 
     @Test
-    void throwsWhenDispatchUpdateFailsAfterReadyPublish() throws Exception {
+    void throwsWhenDispatchUpdateFailsAndTaskStillHasNoDispatchMarker() throws Exception {
         TaskRecordRepository repository = mock(TaskRecordRepository.class);
         ImmediateTaskDispatcher dispatcher = new ImmediateTaskDispatcher(
                 repository, mock(ApiReadyTaskPublisher.class), clock, apiProperties(), newApiMetrics());
@@ -97,6 +97,23 @@ class ImmediateTaskDispatcherUnitTest {
         assertThatThrownBy(() -> dispatcher.dispatchIfDueNow(createdTask))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("dispatched_at update failed");
+    }
+
+    @Test
+    void returnsQueuedRepresentationWhenDispatchMarkerWasWrittenByConcurrentPath() throws Exception {
+        TaskRecordRepository repository = mock(TaskRecordRepository.class);
+        ImmediateTaskDispatcher dispatcher = new ImmediateTaskDispatcher(
+                repository, mock(ApiReadyTaskPublisher.class), clock, apiProperties(), newApiMetrics());
+        StoredTaskRecord createdTask = storedTaskRecord().build();
+        StoredTaskRecord dispatchedTask = storedTaskRecord()
+                .withDispatchedAt(Instant.parse("2026-03-26T10:15:31Z"))
+                .build();
+
+        when(repository.isDueNow(42L)).thenReturn(true);
+        when(repository.markDispatched(42L)).thenReturn(Optional.empty());
+        when(repository.findById(42L)).thenReturn(Optional.of(dispatchedTask));
+
+        assertThat(dispatcher.dispatchIfDueNow(createdTask)).isEqualTo(dispatchedTask);
     }
 
     @Test

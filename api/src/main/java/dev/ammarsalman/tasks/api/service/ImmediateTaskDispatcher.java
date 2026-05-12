@@ -80,7 +80,7 @@ final class ImmediateTaskDispatcher {
             return currentTask;
         }
 
-        if (currentTask.status() == TaskStatus.RUNNING || currentTask.status() == TaskStatus.SUCCEEDED || currentTask.status() == TaskStatus.RETRYING || isWorkerOwnedDeadState(currentTask)) {
+        if (isSafelyDispatched(currentTask) || currentTask.status() == TaskStatus.RUNNING || currentTask.status() == TaskStatus.SUCCEEDED || isWorkerOwnedDeadState(currentTask)) {
             return currentTask;
         }
 
@@ -89,6 +89,10 @@ final class ImmediateTaskDispatcher {
 
     private boolean isWorkerOwnedDeadState(StoredTaskRecord currentTask) {
         return currentTask.status() == TaskStatus.DEAD && currentTask.deadReason() != null && currentTask.deadReason() != DeadReason.CANCELLED;
+    }
+
+    private boolean isSafelyDispatched(StoredTaskRecord currentTask) {
+        return (currentTask.status() == TaskStatus.QUEUED || currentTask.status() == TaskStatus.RETRYING) && currentTask.dispatchedAt() != null;
     }
 
 }

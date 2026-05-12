@@ -1,0 +1,11 @@
+name: smoke_happy_path
+mode: HYBRID_LEASED
+task_count: 50
+submit_rate_per_second: 10
+worker_count: 1
+timeout_seconds: 180
+task_mix:
+  - task_type: sleep
+    ratio: 1.0
+    payload:
+      durationMs: 100

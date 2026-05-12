@@ -11,3 +11,10 @@ target/
 
 # Build output
 bin/
+
+# Experiment harness outputs
+experiments/.venv/
+experiments/results/*
+!experiments/results/.gitkeep
+__pycache__/
+*.pyc

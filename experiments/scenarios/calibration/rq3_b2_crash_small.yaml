@@ -1,0 +1,17 @@
+name: rq3_b2_crash_small
+mode: KAFKA_ONLY_B2
+task_count: 20
+submit_rate_per_second: 10
+worker_count: 2
+timeout_seconds: 180
+dispatch_timeout_seconds: 180
+task_mix:
+  - task_type: sleep
+    ratio: 1.0
+    payload:
+      durationMs: 2000
+failure:
+  type: kill_one_worker
+  after_running_tasks: 1
+  wait_timeout_seconds: 120
+  restore_worker_count_after_seconds: 3

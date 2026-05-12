@@ -1,0 +1,18 @@
+name: rq2_poison_backoff_fixed_like_small
+mode: HYBRID_LEASED
+task_count: 40
+submit_rate_per_second: 20
+worker_count: 2
+timeout_seconds: 180
+max_retries_default: 3
+retry_backoff_base_ms: 1000
+retry_backoff_multiplier: 1.0
+retry_backoff_max_ms: 1000
+task_mix:
+  - task_type: sleep
+    ratio: 0.8
+    payload:
+      durationMs: 100
+  - task_type: poison_fail
+    ratio: 0.2
+    payload: {}

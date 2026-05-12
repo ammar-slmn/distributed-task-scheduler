@@ -1,0 +1,12 @@
+{
+  "include": ["experiments"],
+  "exclude": ["experiments/.venv", "experiments/results"],
+  "executionEnvironments": [
+    {
+      "root": ".",
+      "extraPaths": ["."]
+    }
+  ],
+  "venvPath": "experiments",
+  "venv": ".venv"
+}

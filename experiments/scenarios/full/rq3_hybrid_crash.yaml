@@ -1,0 +1,18 @@
+name: rq3_hybrid_crash
+mode: HYBRID_LEASED
+task_count: 500
+submit_rate_per_second: 50
+client_concurrency: 128
+worker_count: 2
+timeout_seconds: 900
+dispatch_timeout_seconds: 300
+task_mix:
+  - task_type: sleep
+    ratio: 1.0
+    payload:
+      durationMs: 250
+failure:
+  type: kill_one_worker
+  after_running_tasks: 1
+  wait_timeout_seconds: 120
+  restore_worker_count_after_seconds: 3
