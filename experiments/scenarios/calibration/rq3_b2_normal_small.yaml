@@ -1,0 +1,12 @@
+name: rq3_b2_normal_small
+mode: KAFKA_ONLY_B2
+task_count: 60
+submit_rate_per_second: 30
+worker_count: 2
+timeout_seconds: 180
+dispatch_timeout_seconds: 180
+task_mix:
+  - task_type: sleep
+    ratio: 1.0
+    payload:
+      durationMs: 100

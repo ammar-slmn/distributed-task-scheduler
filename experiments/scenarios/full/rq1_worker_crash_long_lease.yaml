@@ -1,0 +1,21 @@
+name: rq1_worker_crash_long_lease
+mode: HYBRID_LEASED
+task_count: 100
+submit_rate_per_second: 20
+client_concurrency: 64
+worker_count: 2
+timeout_seconds: 900
+lease_duration_seconds: 30
+lease_renew_seconds: 10
+reaper_interval_seconds: 10
+dispatch_timeout_seconds: 1200
+task_mix:
+  - task_type: sleep
+    ratio: 1.0
+    payload:
+      durationMs: 10000
+failure:
+  type: kill_one_worker
+  after_running_tasks: 1
+  wait_timeout_seconds: 120
+  restore_worker_count_after_seconds: 3
