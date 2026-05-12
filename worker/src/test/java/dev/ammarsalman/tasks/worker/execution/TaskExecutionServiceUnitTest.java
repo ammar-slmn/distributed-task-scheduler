@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.ammarsalman.tasks.common.ExecutionMode;
 import dev.ammarsalman.tasks.worker.config.WorkerProperties;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class TaskExecutionServiceUnitTest {
@@ -18,12 +17,11 @@ class TaskExecutionServiceUnitTest {
         workerProperties.setMaxRetriesDefault(5);
 
         TaskExecutionService service = new TaskExecutionService(workerProperties);
-        Map<String, Object> status = service.status();
+        TaskExecutionService.ExecutionStatus status = service.status();
 
-        assertThat(status).containsKeys("leaseDurationSeconds", "leaseRenewSeconds", "maxRetriesDefault");
-        assertThat(status.get("leaseDurationSeconds")).isEqualTo(30);
-        assertThat(status.get("leaseRenewSeconds")).isEqualTo(10);
-        assertThat(status.get("maxRetriesDefault")).isEqualTo(5);
+        assertThat(status.leaseDurationSeconds()).isEqualTo(30);
+        assertThat(status.leaseRenewSeconds()).isEqualTo(10);
+        assertThat(status.maxRetriesDefault()).isEqualTo(5);
     }
 
     @Test
@@ -33,11 +31,10 @@ class TaskExecutionServiceUnitTest {
         workerProperties.setMaxRetriesDefault(5);
 
         TaskExecutionService service = new TaskExecutionService(workerProperties);
-        Map<String, Object> status = service.status();
+        TaskExecutionService.ExecutionStatus status = service.status();
 
-        assertThat(status).containsKeys("leaseDurationSeconds", "leaseRenewSeconds", "maxRetriesDefault");
-        assertThat(status.get("leaseDurationSeconds")).isNull();
-        assertThat(status.get("leaseRenewSeconds")).isNull();
-        assertThat(status.get("maxRetriesDefault")).isEqualTo(5);
+        assertThat(status.leaseDurationSeconds()).isNull();
+        assertThat(status.leaseRenewSeconds()).isNull();
+        assertThat(status.maxRetriesDefault()).isEqualTo(5);
     }
 }

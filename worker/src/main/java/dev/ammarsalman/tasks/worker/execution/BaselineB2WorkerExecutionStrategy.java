@@ -62,7 +62,7 @@ public class BaselineB2WorkerExecutionStrategy implements WorkerModeExecutionStr
                     executableTask.get().taskType(),
                     executableTask.get().attempts());
             TaskExecutionOutcome executionOutcome = taskExecutionRunner.execute(executableTask.get());
-            workerMetrics.recordExecution(executableTask.get(), elapsedSince(startNanos), executionOutcome);
+            workerMetrics.recordExecution(executableTask.get(), elapsedSince(startNanos), executionOutcome.kind().name());
             LOGGER.info("event={}, service=worker, mode={}, experiment_run_id={}, task_id={}, correlation_id={}, task_type={}, outcome={}, duration_ms={}",
                     executionOutcome.kind() == TaskExecutionOutcome.Kind.SUCCESS ? ObservabilityEvents.TASK_EXECUTION_SUCCEEDED : ObservabilityEvents.TASK_EXECUTION_FAILED,
                     workerMetrics.mode(),

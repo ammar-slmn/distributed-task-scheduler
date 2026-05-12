@@ -83,7 +83,7 @@ public class HybridLeasedWorkerExecutionStrategy implements WorkerModeExecutionS
                     acquiredTask.get().taskType(),
                     acquiredTask.get().attempts());
             TaskExecutionOutcome executionOutcome = taskExecutionRunner.execute(acquiredTask.get());
-            workerMetrics.recordExecution(acquiredTask.get(), elapsedSince(startNanos), executionOutcome);
+            workerMetrics.recordExecution(acquiredTask.get(), elapsedSince(startNanos), executionOutcome.kind().name());
             LOGGER.info("event={}, service=worker, mode={}, experiment_run_id={}, task_id={}, correlation_id={}, task_type={}, outcome={}, duration_ms={}",
                     executionOutcome.kind() == TaskExecutionOutcome.Kind.SUCCESS ? ObservabilityEvents.TASK_EXECUTION_SUCCEEDED : ObservabilityEvents.TASK_EXECUTION_FAILED,
                     workerMetrics.mode(),

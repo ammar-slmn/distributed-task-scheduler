@@ -1,7 +1,7 @@
 package dev.ammarsalman.tasks.worker.config;
 
 import dev.ammarsalman.tasks.common.config.KafkaProperties;
-import dev.ammarsalman.tasks.common.kafka.KafkaConventions;
+import dev.ammarsalman.tasks.common.kafka.TaskKafkaClientSupport;
 import dev.ammarsalman.tasks.common.kafka.TaskJsonSupport;
 import dev.ammarsalman.tasks.common.message.ReadyTaskMessage;
 import dev.ammarsalman.tasks.common.message.TaskDlqMessage;
@@ -16,9 +16,7 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
-import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.serialization.StringDeserializer;
-import org.apache.kafka.common.serialization.StringSerializer;
 import org.springframework.boot.actuate.autoconfigure.metrics.MeterRegistryCustomizer;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -26,7 +24,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
-import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.core.ProducerFactory;
 import org.springframework.kafka.listener.ContainerProperties;
@@ -53,12 +50,7 @@ public class WorkerConfiguration {
 
     @Bean
     public MeterRegistryCustomizer<MeterRegistry> workerCommonTags(WorkerProperties workerProperties) {
-        return registry -> {
-            registry.config().commonTags(MetricTags.SERVICE, "worker", MetricTags.MODE, workerProperties.getMode().name());
-            if (workerProperties.getObservability().isTagExperimentRunId()) {
-                registry.config().commonTags(MetricTags.EXPERIMENT_RUN_ID, workerProperties.getObservability().getExperimentRunId());
-            }
-        };
+        return registry -> registry.config().commonTags(MetricTags.SERVICE, "worker", MetricTags.MODE, workerProperties.getMode().name());
     }
 
     @Bean
@@ -90,12 +82,12 @@ public class WorkerConfiguration {
 
     @Bean
     public ProducerFactory<String, TaskEventMessage> taskEventProducerFactory(KafkaProperties kafkaProperties) {
-        return new DefaultKafkaProducerFactory<>(producerConfiguration(kafkaProperties), new StringSerializer(), TaskJsonSupport.newSerializer());
+        return TaskKafkaClientSupport.producerFactory(kafkaProperties);
     }
 
     @Bean
     public ProducerFactory<String, TaskDlqMessage> taskDlqProducerFactory(KafkaProperties kafkaProperties) {
-        return new DefaultKafkaProducerFactory<>(producerConfiguration(kafkaProperties), new StringSerializer(), TaskJsonSupport.newSerializer());
+        return TaskKafkaClientSupport.producerFactory(kafkaProperties);
     }
 
     @Bean
@@ -117,14 +109,5 @@ public class WorkerConfiguration {
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.MANUAL_IMMEDIATE);
 
         return factory;
-    }
-
-    private Map<String, Object> producerConfiguration(KafkaProperties kafkaProperties) {
-        Map<String, Object> configuration = new HashMap<>();
-        configuration.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, kafkaProperties.getBootstrapServers());
-        configuration.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
-        configuration.put(ProducerConfig.ACKS_CONFIG, KafkaConventions.PRODUCER_ACKS_ALL);
-        configuration.put(ProducerConfig.RETRIES_CONFIG, kafkaProperties.getProducerRetries());
-        return configuration;
     }
 }

@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 public record TaskExecutionOutcome(Kind kind, JsonNode result, String lastError) {
 
+    static final String HANDLER_RUNTIME_EXCEEDED = "task execution exceeded tasks.worker.max-handler-runtime-ms";
+
     public enum Kind {
         SUCCESS,
         INVALID_CONTRACT,

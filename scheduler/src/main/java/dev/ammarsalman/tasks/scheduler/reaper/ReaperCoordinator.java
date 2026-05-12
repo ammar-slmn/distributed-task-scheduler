@@ -1,7 +1,6 @@
 package dev.ammarsalman.tasks.scheduler.reaper;
 
 import dev.ammarsalman.tasks.scheduler.config.SchedulerProperties;
-import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -17,10 +16,13 @@ public class ReaperCoordinator {
     }
 
     @GetMapping("/status")
-    public Map<String, Object> status() {
-        return Map.of(
-                "service", "scheduler",
-                "reaperIntervalSeconds", schedulerProperties.getReaperIntervalSeconds(),
-                "databaseHost", schedulerProperties.getDatabase().getHost());
+    public ReaperStatus status() {
+        return new ReaperStatus(
+                "scheduler",
+                schedulerProperties.getReaperIntervalSeconds(),
+                schedulerProperties.getDatabase().getHost());
+    }
+
+    public record ReaperStatus(String service, Integer reaperIntervalSeconds, String databaseHost) {
     }
 }

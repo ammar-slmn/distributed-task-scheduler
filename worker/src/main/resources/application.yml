@@ -28,7 +28,6 @@ tasks:
   max-retries-default: ${MAX_RETRIES_DEFAULT}
   observability:
     experiment-run-id: ${EXPERIMENT_RUN_ID:local}
-    tag-experiment-run-id: ${TAG_EXPERIMENT_RUN_ID:false}
   retry:
     backoff-base-ms: ${RETRY_BACKOFF_BASE_MS}
     backoff-multiplier: ${RETRY_BACKOFF_MULTIPLIER}

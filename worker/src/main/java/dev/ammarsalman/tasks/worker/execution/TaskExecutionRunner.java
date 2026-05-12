@@ -22,7 +22,6 @@ import org.slf4j.LoggerFactory;
 public class TaskExecutionRunner {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(TaskExecutionRunner.class);
-    private static final String HANDLER_RUNTIME_EXCEEDED = "task execution exceeded tasks.worker.max-handler-runtime-ms";
 
     private final TaskHandlerRegistry taskHandlerRegistry;
     private final ExecutorService taskHandlerExecutor;
@@ -67,7 +66,7 @@ public class TaskExecutionRunner {
             long remainingMillis = deadline.toEpochMilli() - clock.instant().toEpochMilli();
             if (remainingMillis <= 0) {
                 executionFuture.cancel(true);
-                return TaskExecutionOutcome.invalidContract(HANDLER_RUNTIME_EXCEEDED);
+                return TaskExecutionOutcome.invalidContract(TaskExecutionOutcome.HANDLER_RUNTIME_EXCEEDED);
             }
 
             try {
@@ -76,7 +75,7 @@ public class TaskExecutionRunner {
             } catch (TimeoutException exception) {
                 if (!clock.instant().isBefore(deadline)) {
                     executionFuture.cancel(true);
-                    return TaskExecutionOutcome.invalidContract(HANDLER_RUNTIME_EXCEEDED);
+                    return TaskExecutionOutcome.invalidContract(TaskExecutionOutcome.HANDLER_RUNTIME_EXCEEDED);
                 }
 
                 Optional<WorkerTaskRecord> renewedTask = hybridLeaseManager.renew(task.id());

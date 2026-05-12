@@ -103,40 +103,32 @@ public class ApiTaskCommandService implements TaskCommandService {
 
             return createdResult(immediateTaskDispatcher.dispatchIfDueNow(storedTask));
         } catch (DuplicateKeyException exception) {
-            try {
-                return handleDuplicateIdempotency(request, exception);
-            } catch (TaskIdempotencyConflictException conflictException) {
-                throw conflictException;
-            }
+            return handleDuplicateIdempotency(request, exception);
         }
     }
 
     @Override
     public TaskView cancel(long taskId) {
-        try {
-            TaskCancelDecision cancelDecision = taskRecordRepository.cancel(taskId)
-                    .orElseThrow(() -> new TaskNotFoundException("Task %d was not found".formatted(taskId)));
+        TaskCancelDecision cancelDecision = taskRecordRepository.cancel(taskId)
+                .orElseThrow(() -> new TaskNotFoundException("Task %d was not found".formatted(taskId)));
 
-            if (cancelDecision.outcome() == TaskCancelOutcome.ACTIVE_RUNNING) {
-                throw new TaskConflictException("Task is actively running");
-            }
-
-            if (cancelDecision.outcome() == TaskCancelOutcome.CANCELLED_NOW) {
-                publishCancelledEvent(cancelDecision.task());
-                apiMetrics.recordTaskCompleted(cancelDecision.task(), "cancelled");
-                LOGGER.info("event={}, service=api, mode={}, experiment_run_id={}, task_id={}, correlation_id={}, status_after={}",
-                        ObservabilityEvents.TASK_CANCELLED,
-                        apiProperties.getMode(),
-                        apiProperties.getObservability().getExperimentRunId(),
-                        cancelDecision.task().id(),
-                        cancelDecision.task().correlationId(),
-                        cancelDecision.task().status());
-            }
-
-            return taskViewMapper.toTaskView(cancelDecision.task());
-        } catch (TaskNotFoundException exception) {
-            throw exception;
+        if (cancelDecision.outcome() == TaskCancelOutcome.ACTIVE_RUNNING) {
+            throw new TaskConflictException("Task is actively running");
         }
+
+        if (cancelDecision.outcome() == TaskCancelOutcome.CANCELLED_NOW) {
+            publishCancelledEvent(cancelDecision.task());
+            apiMetrics.recordTaskCompleted(cancelDecision.task(), "cancelled");
+            LOGGER.info("event={}, service=api, mode={}, experiment_run_id={}, task_id={}, correlation_id={}, status_after={}",
+                    ObservabilityEvents.TASK_CANCELLED,
+                    apiProperties.getMode(),
+                    apiProperties.getObservability().getExperimentRunId(),
+                    cancelDecision.task().id(),
+                    cancelDecision.task().correlationId(),
+                    cancelDecision.task().status());
+        }
+
+        return taskViewMapper.toTaskView(cancelDecision.task());
     }
 
     private void publishCancelledEvent(StoredTaskRecord cancelledTask) {

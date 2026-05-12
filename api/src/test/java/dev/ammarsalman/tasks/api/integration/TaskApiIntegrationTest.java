@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -45,6 +46,7 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -530,7 +532,7 @@ class TaskApiIntegrationTest {
     @Test
     void concurrentSameKeySubmitProducesSingleTaskRow() throws Exception {
         String idempotencyKey = "idem-concurrent-" + UUID.randomUUID();
-        var executor = Executors.newFixedThreadPool(2);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
         try {
             Callable<ResponseEntity<TaskView>> taskOne = () -> submitTask(new SubmitTaskRequest(
                     "sleep",
@@ -548,7 +550,7 @@ class TaskApiIntegrationTest {
 
             ResponseEntity<TaskView> firstResponse = first.get(15, TimeUnit.SECONDS);
             ResponseEntity<TaskView> secondResponse = second.get(15, TimeUnit.SECONDS);
-            var statuses = List.of(firstResponse.getStatusCode(), secondResponse.getStatusCode());
+            List<HttpStatusCode> statuses = List.of(firstResponse.getStatusCode(), secondResponse.getStatusCode());
             List<TaskView> tasks = List.of(firstResponse.getBody(), secondResponse.getBody());
 
             assertThat(statuses).containsExactlyInAnyOrder(HttpStatus.CREATED, HttpStatus.OK);

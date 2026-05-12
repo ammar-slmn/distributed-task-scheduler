@@ -9,10 +9,8 @@ public final class ObservabilityEvents {
     public static final String TASK_EXECUTION_FAILED = "TASK_EXECUTION_FAILED";
     public static final String TASK_EXECUTION_STARTED = "TASK_EXECUTION_STARTED";
     public static final String TASK_EXECUTION_SUCCEEDED = "TASK_EXECUTION_SUCCEEDED";
-    public static final String TASK_FINALIZE_GUARD_MISS = "TASK_FINALIZE_GUARD_MISS";
     public static final String TASK_LEASE_ACQUIRED = "TASK_LEASE_ACQUIRED";
     public static final String TASK_LEASE_MISS = "TASK_LEASE_MISS";
-    public static final String TASK_LEASE_RENEW_MISS = "TASK_LEASE_RENEW_MISS";
     public static final String TASK_NO_ACK = "TASK_NO_ACK";
     public static final String TASK_READY_PUBLISHED = "TASK_READY_PUBLISHED";
     public static final String TASK_READY_PUBLISH_FAILED = "TASK_READY_PUBLISH_FAILED";
