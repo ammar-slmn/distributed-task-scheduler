@@ -4,8 +4,6 @@ public class ObservabilityProperties {
 
     private String experimentRunId = "local";
 
-    private boolean tagExperimentRunId;
-
     public String getExperimentRunId() {
         return experimentRunId;
     }
@@ -14,11 +12,4 @@ public class ObservabilityProperties {
         this.experimentRunId = experimentRunId;
     }
 
-    public boolean isTagExperimentRunId() {
-        return tagExperimentRunId;
-    }
-
-    public void setTagExperimentRunId(boolean tagExperimentRunId) {
-        this.tagExperimentRunId = tagExperimentRunId;
-    }
 }

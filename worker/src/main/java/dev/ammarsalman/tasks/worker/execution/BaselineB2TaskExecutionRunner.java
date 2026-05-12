@@ -15,8 +15,6 @@ import java.util.concurrent.TimeoutException;
 
 public class BaselineB2TaskExecutionRunner {
 
-    private static final String HANDLER_RUNTIME_EXCEEDED = "task execution exceeded tasks.worker.max-handler-runtime-ms";
-
     private final TaskHandlerRegistry taskHandlerRegistry;
     private final ExecutorService taskHandlerExecutor;
     private final WorkerProperties workerProperties;
@@ -52,7 +50,7 @@ public class BaselineB2TaskExecutionRunner {
             return TaskExecutionOutcome.success(result);
         } catch (TimeoutException exception) {
             executionFuture.cancel(true);
-            return TaskExecutionOutcome.invalidContract(HANDLER_RUNTIME_EXCEEDED);
+            return TaskExecutionOutcome.invalidContract(TaskExecutionOutcome.HANDLER_RUNTIME_EXCEEDED);
         } catch (ExecutionException exception) {
             Throwable cause = exception.getCause();
             if (cause instanceof InvalidTaskContractException invalidTaskContractException) {

@@ -5,7 +5,6 @@ import dev.ammarsalman.tasks.common.observability.MetricNames;
 import dev.ammarsalman.tasks.common.observability.MetricTags;
 import dev.ammarsalman.tasks.common.observability.ObservabilityTagValues;
 import dev.ammarsalman.tasks.worker.config.WorkerProperties;
-import dev.ammarsalman.tasks.worker.execution.TaskExecutionOutcome;
 import dev.ammarsalman.tasks.worker.repository.WorkerTaskRecord;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -27,8 +26,8 @@ public class WorkerMetrics {
         meterRegistry.counter(MetricNames.WORKER_LEASE_ACQUIRE_MISS_TOTAL).increment();
     }
 
-    public void recordExecution(WorkerTaskRecord task, Duration duration, TaskExecutionOutcome outcome) {
-        String outcomeValue = ObservabilityTagValues.normalise(outcome.kind().name());
+    public void recordExecution(WorkerTaskRecord task, Duration duration, String outcome) {
+        String outcomeValue = ObservabilityTagValues.normalise(outcome);
         DistributionSummary.builder(MetricNames.WORKER_EXECUTION_DURATION_MS)
                 .tag(MetricTags.TASK_TYPE, ObservabilityTagValues.taskType(task.taskType()))
                 .tag(MetricTags.OUTCOME, outcomeValue)

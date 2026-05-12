@@ -29,7 +29,6 @@ tasks:
   max-retries-default: ${MAX_RETRIES_DEFAULT}
   observability:
     experiment-run-id: ${EXPERIMENT_RUN_ID:local}
-    tag-experiment-run-id: ${TAG_EXPERIMENT_RUN_ID:false}
   database:
     host: ${DB_HOST}
     port: ${DB_PORT}

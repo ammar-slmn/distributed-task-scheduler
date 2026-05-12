@@ -1,5 +1,6 @@
 package dev.ammarsalman.tasks.common.observability;
 
+import dev.ammarsalman.tasks.common.TaskTypes;
 import java.util.Locale;
 
 public final class ObservabilityTagValues {
@@ -24,7 +25,7 @@ public final class ObservabilityTagValues {
     public static String taskType(String value) {
         String normalised = normalise(value);
         return switch (normalised) {
-            case "sleep", "cpu_burn", "poison_fail" -> normalised;
+            case TaskTypes.SLEEP, TaskTypes.CPU_BURN, TaskTypes.POISON_FAIL -> normalised;
             default -> "unknown";
         };
     }
