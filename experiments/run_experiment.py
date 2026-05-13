@@ -5,7 +5,6 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -25,7 +24,7 @@ from experiments.lib.result_writer import (
 from experiments.lib.run_ids import default_run_id
 from experiments.lib.scenario_loader import load_scenario, scenario_env
 from experiments.lib.summary import build_summary, enrich_task_rows
-from experiments.lib.types import ClientResponse, MetricsExport, ScenarioConfig, TaskFetcher, TaskRow
+from experiments.lib.types import ClientResponse, JsonObject, MetricsExport, ScenarioConfig, TaskFetcher, TaskRow
 from experiments.lib.waiters import (
     wait_for_compose_health,
     wait_for_prometheus_targets,
@@ -72,7 +71,7 @@ def base_metadata(
     scenario: ScenarioConfig,
     env_values: dict[str, str],
     started_at: datetime,
-) -> dict[str, Any]:
+) -> JsonObject:
     return {
         "run_id": run_id,
         "scenario": scenario["name"],
@@ -141,7 +140,7 @@ def run_scenario(
     failure: str | None = None
     phase_timings: dict[str, float] = {}
     terminal_counts: dict[str, int] = {}
-    submissions: list[dict[str, Any]] = []
+    submissions: list[JsonObject] = []
     responses: list[ClientResponse] = []
 
     try:
@@ -287,7 +286,7 @@ def run_scenario(
     return 0
 
 
-def flatten_response(row: ClientResponse) -> dict[str, Any]:
+def flatten_response(row: ClientResponse) -> JsonObject:
     output = dict(row)
     output["response"] = str(output.get("response"))
     return output
@@ -300,7 +299,7 @@ def safe_export_prometheus(prometheus_client: PrometheusClient) -> MetricsExport
         return {"export_error": {"error": str(exception)}}
 
 
-def prometheus_export_error(metrics: MetricsExport | dict[str, Any]) -> str | None:
+def prometheus_export_error(metrics: MetricsExport) -> str | None:
     top_level_error = metrics.get("export_error")
     if isinstance(top_level_error, str) and top_level_error:
         return f"Prometheus export failed: {top_level_error}"

@@ -3,12 +3,12 @@ from __future__ import annotations
 import itertools
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Any
 
 from experiments.lib.api_client import ApiClient
+from experiments.lib.types import ClientResponse, JsonObject, ScenarioConfig, TaskMixEntry
 
 
-def expand_task_mix(task_mix: list[dict[str, Any]], task_count: int) -> list[dict[str, Any]]:
+def expand_task_mix(task_mix: list[TaskMixEntry], task_count: int) -> list[TaskMixEntry]:
     total_ratio = sum(float(entry.get("ratio", 0)) for entry in task_mix)
     exact_counts = [(task_count * float(entry.get("ratio", 0)) / total_ratio) for entry in task_mix]
     counts = [int(value) for value in exact_counts]
@@ -17,7 +17,7 @@ def expand_task_mix(task_mix: list[dict[str, Any]], task_count: int) -> list[dic
     for index in fractional_order[:remainder]:
         counts[index] += 1
 
-    scheduled: list[tuple[float, int, dict[str, Any]]] = []
+    scheduled: list[tuple[float, int, TaskMixEntry]] = []
     for entry_index, (entry, count) in enumerate(zip(task_mix, counts)):
         for sequence in range(count):
             scheduled.append(((sequence + 0.5) / count, entry_index, entry))
@@ -28,7 +28,7 @@ def expand_task_mix(task_mix: list[dict[str, Any]], task_count: int) -> list[dic
         return expanded[:task_count]
 
     # Fallback for very small counts where integer rounding leaves an unexpected gap.
-    weighted: list[dict[str, Any]] = []
+    weighted: list[TaskMixEntry] = []
     for entry in task_mix:
         ratio = float(entry.get("ratio", 0))
         weight = max(1, round(ratio * 100))
@@ -39,16 +39,16 @@ def expand_task_mix(task_mix: list[dict[str, Any]], task_count: int) -> list[dic
     return expanded
 
 
-def submit_workload(api_client: ApiClient, scenario: dict[str, Any], run_id: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+def submit_workload(api_client: ApiClient, scenario: ScenarioConfig, run_id: str) -> tuple[list[JsonObject], list[ClientResponse]]:
     task_count = int(scenario["task_count"])
     delay_seconds = 1.0 / float(scenario["submit_rate_per_second"])
     client_concurrency = min(task_count, int(scenario.get("client_concurrency", 16)))
     expanded_tasks = expand_task_mix(scenario["task_mix"], task_count)
 
-    submissions: list[dict[str, Any]] = []
-    responses: list[dict[str, Any]] = []
+    submissions: list[JsonObject] = []
+    responses: list[ClientResponse] = []
 
-    request_specs: list[dict[str, Any]] = []
+    request_specs: list[JsonObject] = []
     for index, task in enumerate(expanded_tasks, start=1):
         task_type = task["task_type"]
         payload = dict(task.get("payload") or {})
@@ -84,7 +84,7 @@ def submit_workload(api_client: ApiClient, scenario: dict[str, Any], run_id: str
     return submissions, responses
 
 
-def submit_one(api_client: ApiClient, spec: dict[str, Any], started_at: float) -> dict[str, Any]:
+def submit_one(api_client: ApiClient, spec: JsonObject, started_at: float) -> ClientResponse:
     target_time = started_at + float(spec["target_offset_seconds"])
     sleep_seconds = target_time - time.perf_counter()
     if sleep_seconds > 0:

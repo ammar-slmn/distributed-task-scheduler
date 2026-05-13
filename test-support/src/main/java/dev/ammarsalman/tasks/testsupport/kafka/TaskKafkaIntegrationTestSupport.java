@@ -10,10 +10,18 @@ import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.common.errors.TopicExistsException;
 import org.springframework.test.context.DynamicPropertyRegistry;
+import org.testcontainers.containers.KafkaContainer;
+import org.testcontainers.utility.DockerImageName;
 
 public final class TaskKafkaIntegrationTestSupport {
 
+    private static final DockerImageName KAFKA_IMAGE = DockerImageName.parse("confluentinc/cp-kafka:7.7.1");
+
     private TaskKafkaIntegrationTestSupport() {
+    }
+
+    public static KafkaContainer newKafkaContainer() {
+        return new KafkaContainer(KAFKA_IMAGE);
     }
 
     public static void registerKafkaBrokerAndTopicEnv(

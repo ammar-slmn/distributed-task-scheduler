@@ -1,23 +1,55 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Protocol, TypeAlias, TypedDict
+from typing import Literal, Protocol, TypeAlias, TypedDict
 
 
 JsonValue: TypeAlias = None | bool | int | float | str | list["JsonValue"] | dict[str, "JsonValue"]
 JsonObject: TypeAlias = dict[str, JsonValue]
 MatrixRow: TypeAlias = dict[str, JsonValue]
 
+TASK_TYPE_SLEEP = "sleep"
+TASK_TYPE_CPU_BURN = "cpu_burn"
+TASK_TYPE_POISON_FAIL = "poison_fail"
+VALID_TASK_TYPES = frozenset({TASK_TYPE_SLEEP, TASK_TYPE_CPU_BURN, TASK_TYPE_POISON_FAIL})
+TaskType: TypeAlias = Literal["sleep", "cpu_burn", "poison_fail"]
+
+EXECUTION_MODE_HYBRID_LEASED = "HYBRID_LEASED"
+EXECUTION_MODE_KAFKA_ONLY_B2 = "KAFKA_ONLY_B2"
+VALID_EXECUTION_MODES = frozenset({EXECUTION_MODE_HYBRID_LEASED, EXECUTION_MODE_KAFKA_ONLY_B2})
+ExecutionMode: TypeAlias = Literal["HYBRID_LEASED", "KAFKA_ONLY_B2"]
+
+TASK_STATUS_QUEUED = "QUEUED"
+TASK_STATUS_RUNNING = "RUNNING"
+TASK_STATUS_RETRYING = "RETRYING"
+TASK_STATUS_SUCCEEDED = "SUCCEEDED"
+TASK_STATUS_DEAD = "DEAD"
+TERMINAL_TASK_STATUSES = frozenset({TASK_STATUS_SUCCEEDED, TASK_STATUS_DEAD})
+TaskStatus: TypeAlias = Literal["QUEUED", "RUNNING", "RETRYING", "SUCCEEDED", "DEAD"]
+
+DEAD_REASON_CANCELLED = "CANCELLED"
+DeadReason: TypeAlias = Literal[
+    "HANDLER_FAILURE",
+    "MAX_RETRIES_EXCEEDED",
+    "LEASE_EXPIRED_MAX_RETRIES",
+    "MAX_RETRIES_EXHAUSTED_NO_ACTIVE_LEASE",
+    "CANCELLED",
+    "UNKNOWN",
+]
+
+FAULT_TYPE_KILL_ONE_WORKER = "kill_one_worker"
+FaultType: TypeAlias = Literal["kill_one_worker"]
+
 
 class TaskMixEntry(TypedDict, total=False):
-    task_type: str
+    task_type: TaskType
     ratio: float
     payload: JsonObject
     scheduled_time: str
 
 
 class FaultConfig(TypedDict, total=False):
-    type: str
+    type: FaultType
     after_running_tasks: int
     wait_timeout_seconds: int
     restore_worker_count_after_seconds: int
@@ -25,7 +57,7 @@ class FaultConfig(TypedDict, total=False):
 
 class ScenarioConfig(TypedDict, total=False):
     name: str
-    mode: str
+    mode: ExecutionMode
     task_count: int
     submit_rate_per_second: float
     client_concurrency: int
@@ -60,12 +92,12 @@ class ScenarioConfig(TypedDict, total=False):
 
 class ClientResponse(TypedDict, total=False):
     correlation_id: str
-    task_type: str
+    task_type: TaskType
     status_code: int | None
     ok: bool
     latency_ms: float
     task_id: int | str | None
-    task_status: str | None
+    task_status: TaskStatus | None
     response: JsonObject
     error: str
     sequence: int
@@ -73,8 +105,8 @@ class ClientResponse(TypedDict, total=False):
 
 class TaskRow(TypedDict, total=False):
     id: int
-    task_type: str
-    status: str
+    task_type: TaskType
+    status: TaskStatus
     attempts: int
     max_retries: int
     scheduled_time: datetime | None
@@ -86,7 +118,7 @@ class TaskRow(TypedDict, total=False):
     finished_at: datetime | None
     created_at: datetime
     updated_at: datetime
-    dead_reason: str | None
+    dead_reason: DeadReason | None
     last_error: str | None
     correlation_id: str | None
 

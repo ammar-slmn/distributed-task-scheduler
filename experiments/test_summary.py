@@ -9,6 +9,12 @@ add_repo_root_to_path()
 
 from experiments.lib.scenario_loader import DEFAULT_CONFIG, validate_scenario
 from experiments.lib.summary import build_summary, enrich_task_rows, percentile
+from experiments.lib.types import (
+    EXECUTION_MODE_HYBRID_LEASED,
+    TASK_STATUS_SUCCEEDED,
+    TASK_TYPE_POISON_FAIL,
+    TASK_TYPE_SLEEP,
+)
 from experiments.lib.workload import expand_task_mix
 
 
@@ -20,7 +26,7 @@ class SummaryTest(unittest.TestCase):
     def test_enrich_task_rows_adds_derived_columns(self) -> None:
         rows = enrich_task_rows([
             {
-                "status": "SUCCEEDED",
+                "status": TASK_STATUS_SUCCEEDED,
                 "attempts": 2,
                 "dead_reason": None,
                 "created_at": datetime(2026, 1, 1, 0, 0, 0, tzinfo=timezone.utc),
@@ -36,7 +42,7 @@ class SummaryTest(unittest.TestCase):
 
     def test_build_summary_uses_postgres_rows_for_latency(self) -> None:
         scenario = dict(DEFAULT_CONFIG)
-        scenario.update({"name": "test", "task_count": 1})
+        scenario.update({"name": "test", "mode": EXECUTION_MODE_HYBRID_LEASED, "task_count": 1})
         validate_scenario(scenario)
 
         summary = build_summary(
@@ -44,7 +50,7 @@ class SummaryTest(unittest.TestCase):
             scenario,
             [
                 {
-                    "status": "SUCCEEDED",
+                    "status": TASK_STATUS_SUCCEEDED,
                     "attempts": 1,
                     "dead_reason": None,
                     "created_at": datetime(2026, 1, 1, 0, 0, 0, tzinfo=timezone.utc),
@@ -65,14 +71,17 @@ class SummaryTest(unittest.TestCase):
 class WorkloadTest(unittest.TestCase):
     def test_expand_task_mix_preserves_small_ratio_counts(self) -> None:
         tasks = expand_task_mix([
-            {"task_type": "sleep", "ratio": 0.8, "payload": {}},
-            {"task_type": "poison_fail", "ratio": 0.2, "payload": {}},
+            {"task_type": TASK_TYPE_SLEEP, "ratio": 0.8, "payload": {}},
+            {"task_type": TASK_TYPE_POISON_FAIL, "ratio": 0.2, "payload": {}},
         ], 40)
 
-        counts = {task_type: sum(1 for task in tasks if task["task_type"] == task_type) for task_type in {"sleep", "poison_fail"}}
+        counts = {
+            task_type: sum(1 for task in tasks if task["task_type"] == task_type)
+            for task_type in {TASK_TYPE_SLEEP, TASK_TYPE_POISON_FAIL}
+        }
 
-        self.assertEqual(counts["sleep"], 32)
-        self.assertEqual(counts["poison_fail"], 8)
+        self.assertEqual(counts[TASK_TYPE_SLEEP], 32)
+        self.assertEqual(counts[TASK_TYPE_POISON_FAIL], 8)
 
 
 if __name__ == "__main__":

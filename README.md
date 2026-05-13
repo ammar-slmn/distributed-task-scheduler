@@ -188,14 +188,6 @@ Task-level evidence comes from Postgres snapshots and structured logs, not high-
 
 The experiment harness lives in `experiments/` and is documented in `experiments/README.md`.
 
-Current final evidence folder:
-
-```text
-experiments/results/final-rq-20260513/
-```
-
-Generated result folders are ignored by Git. Archive the final result folder separately if it needs to be submitted or preserved outside the working tree.
-
 ## Verification
 
 Core verification:

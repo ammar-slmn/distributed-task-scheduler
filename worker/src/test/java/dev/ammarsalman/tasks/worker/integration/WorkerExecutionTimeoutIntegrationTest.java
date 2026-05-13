@@ -53,7 +53,6 @@ import org.testcontainers.containers.KafkaContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.lifecycle.Startables;
-import org.testcontainers.utility.DockerImageName;
 
 import dev.ammarsalman.tasks.worker.handler.TaskHandler;
 import dev.ammarsalman.tasks.worker.handler.TaskHandlerRegistry;
@@ -68,9 +67,9 @@ class WorkerExecutionTimeoutIntegrationTest {
 
     private static final String WORKER_GROUP_ID = "worker-timeout-it";
 
-    static final PostgreSQLContainer<?> POSTGRESQL_CONTAINER = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer<?> POSTGRESQL_CONTAINER = PostgresIntegrationTestSupport.newPostgresContainer();
 
-    static final KafkaContainer KAFKA_CONTAINER = new KafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:7.7.1"));
+    static final KafkaContainer KAFKA_CONTAINER = TaskKafkaIntegrationTestSupport.newKafkaContainer();
 
     static {
         Startables.deepStart(POSTGRESQL_CONTAINER, KAFKA_CONTAINER).join();

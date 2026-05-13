@@ -2,13 +2,13 @@ from __future__ import annotations
 
 from copy import deepcopy
 from pathlib import Path
-from typing import Any
 
 import yaml
 
+from experiments.lib.types import ScenarioConfig, TASK_TYPE_SLEEP, VALID_EXECUTION_MODES, VALID_TASK_TYPES
 
-DEFAULT_CONFIG: dict[str, Any] = {
-    "mode": "HYBRID_LEASED",
+
+DEFAULT_CONFIG: ScenarioConfig = {
     "task_count": 50,
     "submit_rate_per_second": 10,
     "client_concurrency": 16,
@@ -16,7 +16,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "timeout_seconds": 180,
     "repeat": 1,
     "task_mix": [
-        {"task_type": "sleep", "ratio": 1.0, "payload": {"durationMs": 100}}
+        {"task_type": TASK_TYPE_SLEEP, "ratio": 1.0, "payload": {"durationMs": 100}}
     ],
     "lease_duration_seconds": 30,
     "lease_renew_seconds": 10,
@@ -46,7 +46,7 @@ class ScenarioError(ValueError):
     pass
 
 
-def load_scenario(path: Path) -> dict[str, Any]:
+def load_scenario(path: Path) -> ScenarioConfig:
     with path.open("r", encoding="utf-8") as handle:
         loaded = yaml.safe_load(handle) or {}
 
@@ -60,13 +60,13 @@ def load_scenario(path: Path) -> dict[str, Any]:
     return scenario
 
 
-def validate_scenario(scenario: dict[str, Any]) -> None:
+def validate_scenario(scenario: ScenarioConfig) -> None:
     required = ["name", "mode", "task_count", "submit_rate_per_second", "worker_count", "timeout_seconds", "task_mix"]
     missing = [field for field in required if field not in scenario]
     if missing:
         raise ScenarioError(f"Scenario is missing required fields: {', '.join(missing)}")
 
-    if scenario["mode"] not in {"HYBRID_LEASED", "KAFKA_ONLY_B2"}:
+    if scenario["mode"] not in VALID_EXECUTION_MODES:
         raise ScenarioError("mode must be HYBRID_LEASED or KAFKA_ONLY_B2")
 
     if int(scenario["task_count"]) <= 0:
@@ -92,7 +92,7 @@ def validate_scenario(scenario: dict[str, Any]) -> None:
     for entry in task_mix:
         if not isinstance(entry, dict):
             raise ScenarioError("each task_mix entry must be a mapping")
-        if entry.get("task_type") not in {"sleep", "cpu_burn", "poison_fail"}:
+        if entry.get("task_type") not in VALID_TASK_TYPES:
             raise ScenarioError("task_mix task_type must be sleep, cpu_burn, or poison_fail")
         ratio = float(entry.get("ratio", 0))
         if ratio <= 0:
@@ -103,7 +103,7 @@ def validate_scenario(scenario: dict[str, Any]) -> None:
         raise ScenarioError("task_mix ratios must add to a positive value")
 
 
-def scenario_env(scenario: dict[str, Any], run_id: str, env_file_path: Path) -> dict[str, str]:
+def scenario_env(scenario: ScenarioConfig, run_id: str, env_file_path: Path) -> dict[str, str]:
     return {
         "DTS_ENV_FILE": env_file_path.as_posix(),
         "DB_HOST": "localhost",
@@ -126,7 +126,6 @@ def scenario_env(scenario: dict[str, Any], run_id: str, env_file_path: Path) -> 
         "RETRY_BACKOFF_MAX_MS": str(scenario["retry_backoff_max_ms"]),
         "RETRY_BACKOFF_JITTER_ENABLED": str(scenario["retry_backoff_jitter_enabled"]).lower(),
         "EXPERIMENT_RUN_ID": run_id,
-        "TAG_EXPERIMENT_RUN_ID": "false",
         "KAFKA_PRODUCER_RETRIES": str(scenario["kafka_producer_retries"]),
         "KAFKA_READY_TOPIC_PARTITIONS": str(scenario["kafka_ready_topic_partitions"]),
         "KAFKA_EVENTS_TOPIC_PARTITIONS": str(scenario["kafka_events_topic_partitions"]),

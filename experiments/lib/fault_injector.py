@@ -4,6 +4,7 @@ import time
 
 from experiments.lib.docker_ops import DockerOps
 from experiments.lib.postgres_client import PostgresClient
+from experiments.lib.types import FAULT_TYPE_KILL_ONE_WORKER, FaultConfig
 from experiments.lib.waiters import wait_for_running_task
 
 
@@ -12,7 +13,7 @@ class FaultInjectionError(RuntimeError):
 
 
 def apply_fault_if_configured(
-    fault: dict | None,
+    fault: FaultConfig | None,
     docker_ops: DockerOps,
     postgres_client: PostgresClient,
     run_id: str,
@@ -22,7 +23,7 @@ def apply_fault_if_configured(
         return
 
     fault_type = fault.get("type")
-    if fault_type != "kill_one_worker":
+    if fault_type != FAULT_TYPE_KILL_ONE_WORKER:
         raise FaultInjectionError(f"Unsupported fault type: {fault_type}")
 
     minimum_running = int(fault.get("after_running_tasks", 1))

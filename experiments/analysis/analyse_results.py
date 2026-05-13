@@ -5,13 +5,14 @@ import ast
 import json
 import sys
 from pathlib import Path
-from typing import Any
 
 import pandas as pd
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+
+from experiments.lib.types import JsonObject
 
 
 def read_csvs(results_root: Path, name: str) -> pd.DataFrame:
@@ -35,7 +36,7 @@ def read_csvs(results_root: Path, name: str) -> pd.DataFrame:
 
 
 def read_json_summaries(results_root: Path) -> pd.DataFrame:
-    rows: list[dict[str, Any]] = []
+    rows: list[JsonObject] = []
     paths = sorted(
         {
             *results_root.glob("*/summary.json"),

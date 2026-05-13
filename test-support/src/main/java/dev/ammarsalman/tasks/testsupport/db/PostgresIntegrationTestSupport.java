@@ -8,6 +8,8 @@ import org.testcontainers.containers.PostgreSQLContainer;
 
 public final class PostgresIntegrationTestSupport {
 
+    public static final String POSTGRES_IMAGE = "postgres:16-alpine";
+
     private static final Path MIGRATIONS_PATH = resolveMigrationsPath();
 
     private PostgresIntegrationTestSupport() {
@@ -23,6 +25,10 @@ public final class PostgresIntegrationTestSupport {
         registry.add("DB_NAME", postgres::getDatabaseName);
         registry.add("DB_USER", postgres::getUsername);
         registry.add("DB_PASSWORD", postgres::getPassword);
+    }
+
+    public static PostgreSQLContainer<?> newPostgresContainer() {
+        return new PostgreSQLContainer<>(POSTGRES_IMAGE);
     }
 
     public static void migrateSchema(PostgreSQLContainer<?> postgres) {

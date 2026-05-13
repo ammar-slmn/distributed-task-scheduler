@@ -137,8 +137,8 @@ Final three-repeat matrix with Prometheus range samples for queue-depth evidence
 Manual analysis regeneration for an existing matrix folder:
 
 ```powershell
-& "experiments/.venv/Scripts/python.exe" experiments/analysis/analyse_results.py --results experiments/results/final-rq-20260513
-& "experiments/.venv/Scripts/python.exe" experiments/analysis/plot_results.py --analysis-dir experiments/results/final-rq-20260513/analysis
+& "experiments/.venv/Scripts/python.exe" experiments/analysis/analyse_results.py --results experiments/results/<matrix_id>
+& "experiments/.venv/Scripts/python.exe" experiments/analysis/plot_results.py --analysis-dir experiments/results/<matrix_id>/analysis
 ```
 
 ## Scenario Layout
@@ -242,24 +242,6 @@ Current queue-depth plots:
 - `dlq_count` comes from `tasks_dlq_published_total` and counts publishes, not unique dead tasks.
 - Queue-depth summaries are derived from `tasks_queue_depth` samples in `prometheus_samples.csv`.
 - Task identifiers and correlation IDs stay in logs/Postgres, not metric labels.
-
-## Current Final Evidence
-
-The current final evidence folder is:
-
-```text
-experiments/results/final-rq-20260513/
-```
-
-It contains:
-
-- 27 successful runs: 9 scenarios x 3 repeats.
-- final matrix summaries.
-- final analysis CSVs.
-- RQ-specific plots.
-- debug Prometheus samples for queue-depth evidence.
-
-Use this folder for report tables and figures unless a newer final matrix supersedes it.
 
 ## Validation Checklist
 

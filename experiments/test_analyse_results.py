@@ -11,6 +11,11 @@ from test_bootstrap import add_repo_root_to_path
 add_repo_root_to_path()
 
 from experiments.analysis.analyse_results import analyse, combine_summaries, queue_depth_by_run, read_csvs
+from experiments.lib.types import (
+    EXECUTION_MODE_HYBRID_LEASED,
+    TASK_STATUS_DEAD,
+    TASK_STATUS_SUCCEEDED,
+)
 
 
 class AnalyseResultsTest(unittest.TestCase):
@@ -31,7 +36,7 @@ class AnalyseResultsTest(unittest.TestCase):
         with TemporaryDirectory() as tmp_dir:
             run_dir = Path(tmp_dir) / "runs" / "run-1"
             run_dir.mkdir(parents=True)
-            (run_dir / "tasks_snapshot.csv").write_text("status\nSUCCEEDED\n", encoding="utf-8")
+            (run_dir / "tasks_snapshot.csv").write_text(f"status\n{TASK_STATUS_SUCCEEDED}\n", encoding="utf-8")
 
             tasks = read_csvs(Path(tmp_dir), "tasks_snapshot.csv")
 
@@ -43,15 +48,18 @@ class AnalyseResultsTest(unittest.TestCase):
             run_dir = root / "runs" / "run-1"
             run_dir.mkdir(parents=True)
             (run_dir / "summary.json").write_text(
-                '{"run_id":"run-1","scenario":"rq1_test","mode":"HYBRID_LEASED","success_rate":1.0}',
+                f'{{"run_id":"run-1","scenario":"rq1_test","mode":"{EXECUTION_MODE_HYBRID_LEASED}","success_rate":1.0}}',
                 encoding="utf-8",
             )
-            (run_dir / "tasks_snapshot.csv").write_text("status\nSUCCEEDED\nDEAD\n", encoding="utf-8")
+            (run_dir / "tasks_snapshot.csv").write_text(
+                f"status\n{TASK_STATUS_SUCCEEDED}\n{TASK_STATUS_DEAD}\n",
+                encoding="utf-8",
+            )
 
             analysis_dir = analyse(root)
             status = pd.read_csv(analysis_dir / "status_breakdown.csv")
 
-        self.assertEqual(set(status["status"]), {"SUCCEEDED", "DEAD"})
+        self.assertEqual(set(status["status"]), {TASK_STATUS_SUCCEEDED, TASK_STATUS_DEAD})
         self.assertEqual(set(status["run_id"]), {"run-1"})
 
     def test_queue_depth_by_run_summarises_prometheus_samples(self) -> None:
@@ -62,7 +70,7 @@ class AnalyseResultsTest(unittest.TestCase):
             {"run_id": "run-1", "metric_name": "tasks_running_count", "value": "2"},
         ])
         summary = pd.DataFrame([
-            {"run_id": "run-1", "scenario": "rq2_test", "mode": "HYBRID_LEASED"},
+            {"run_id": "run-1", "scenario": "rq2_test", "mode": EXECUTION_MODE_HYBRID_LEASED},
         ])
 
         queue_depth = queue_depth_by_run(samples, summary)

@@ -1,5 +1,6 @@
 package dev.ammarsalman.tasks.scheduler.dispatch;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -19,12 +20,12 @@ class DispatchPollingTriggerUnitTest {
     }
 
     @Test
-    void pollSwallowsDispatchFailureAfterLogging() {
+    void pollPropagatesDispatchFailure() {
         SchedulerDispatchService dispatchService = mock(SchedulerDispatchService.class);
         DispatchPollingTrigger trigger = new DispatchPollingTrigger(dispatchService);
         doThrow(new IllegalStateException("dispatch failed")).when(dispatchService).dispatchDueTasks();
 
-        trigger.poll();
+        assertThrows(IllegalStateException.class, trigger::poll);
 
         verify(dispatchService).dispatchDueTasks();
     }
