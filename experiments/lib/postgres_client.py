@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from typing import Any
-
 import psycopg
 from psycopg.rows import dict_row
+
+from experiments.lib.types import TaskRow
 
 
 TASK_EXPORT_SQL = """
@@ -43,7 +43,7 @@ class PostgresClient:
     def _connect(self):
         return psycopg.connect(self.conninfo, row_factory=dict_row)
 
-    def fetch_tasks(self, run_id: str) -> list[dict[str, Any]]:
+    def fetch_tasks(self, run_id: str) -> list[TaskRow]:
         with self._connect() as connection:
             with connection.cursor() as cursor:
                 cursor.execute(TASK_EXPORT_SQL, (correlation_id_pattern(run_id),))
@@ -58,7 +58,7 @@ class PostgresClient:
                 )
                 return int(cursor.fetchone()["count"])
 
-    def task_status_counts(self, run_id: str) -> dict[str, Any]:
+    def task_status_counts(self, run_id: str) -> dict[str, int]:
         with self._connect() as connection:
             with connection.cursor() as cursor:
                 cursor.execute(

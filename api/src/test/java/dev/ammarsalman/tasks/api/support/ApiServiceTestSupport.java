@@ -109,11 +109,6 @@ public final class ApiServiceTestSupport {
             return this;
         }
 
-        public StoredTaskRecordBuilder withIdempotencyKey(String idempotencyKey) {
-            this.idempotencyKey = idempotencyKey;
-            return this;
-        }
-
         public StoredTaskRecordBuilder withCorrelationId(String correlationId) {
             this.correlationId = correlationId;
             return this;
@@ -131,23 +126,8 @@ public final class ApiServiceTestSupport {
             return this;
         }
 
-        public StoredTaskRecordBuilder withLastError(String lastError) {
-            this.lastError = lastError;
-            return this;
-        }
-
         public StoredTaskRecordBuilder withFinishedAt(Instant finishedAt) {
             this.finishedAt = finishedAt;
-            return this;
-        }
-
-        public StoredTaskRecordBuilder withCreatedAt(Instant createdAt) {
-            this.createdAt = createdAt;
-            return this;
-        }
-
-        public StoredTaskRecordBuilder withUpdatedAt(Instant updatedAt) {
-            this.updatedAt = updatedAt;
             return this;
         }
 

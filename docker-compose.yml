@@ -90,10 +90,10 @@ services:
       topic-init:
         condition: service_completed_successfully
     environment:
-      SERVER_PORT: 8080
       DB_HOST: postgres
       DB_PORT: 5432
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SERVER_PORT: 8080
     ports:
       - "127.0.0.1:8080:8080"
     healthcheck:
@@ -119,10 +119,10 @@ services:
       topic-init:
         condition: service_completed_successfully
     environment:
-      SERVER_PORT: 8081
       DB_HOST: postgres
       DB_PORT: 5432
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SERVER_PORT: 8081
     ports:
       - "127.0.0.1:8081:8081"
     healthcheck:
@@ -148,10 +148,10 @@ services:
       topic-init:
         condition: service_completed_successfully
     environment:
-      SERVER_PORT: 8082
       DB_HOST: postgres
       DB_PORT: 5432
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SERVER_PORT: 8082
     expose:
       - "8082"
     healthcheck:

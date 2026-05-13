@@ -55,7 +55,6 @@ import org.testcontainers.containers.KafkaContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -63,13 +62,13 @@ import org.testcontainers.utility.DockerImageName;
 class TaskApiIntegrationTest {
 
     @Container
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")
+    static PostgreSQLContainer<?> postgres = PostgresIntegrationTestSupport.newPostgresContainer()
             .withDatabaseName("tasks")
             .withUsername("tasks")
             .withPassword("tasks");
 
     @Container
-    static KafkaContainer kafka = new KafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:7.7.1"));
+    static KafkaContainer kafka = TaskKafkaIntegrationTestSupport.newKafkaContainer();
 
     @DynamicPropertySource
     static void registerProperties(DynamicPropertyRegistry registry) {

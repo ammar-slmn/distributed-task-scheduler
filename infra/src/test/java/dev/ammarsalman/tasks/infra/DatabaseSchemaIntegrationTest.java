@@ -23,7 +23,7 @@ import java.util.Set;
 class DatabaseSchemaIntegrationTest {
 
     @Container
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")
+    static PostgreSQLContainer<?> postgres = PostgresIntegrationTestSupport.newPostgresContainer()
             .withDatabaseName("tasks")
             .withUsername("tasks")
             .withPassword("tasks");

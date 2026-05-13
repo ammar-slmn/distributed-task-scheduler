@@ -3,11 +3,10 @@ from __future__ import annotations
 import csv
 import math
 from pathlib import Path
-from typing import Any
 
 import requests
 
-from experiments.lib.types import MetricsExport
+from experiments.lib.types import JsonObject, MetricsExport
 
 
 INSTANT_QUERIES: dict[str, str] = {
@@ -56,7 +55,7 @@ class PrometheusClient:
         except requests.RequestException:
             return False
 
-    def active_targets(self) -> list[dict[str, Any]]:
+    def active_targets(self) -> list[JsonObject]:
         response = requests.get(f"{self.base_url}/api/v1/targets", params={"state": "active"}, timeout=self.timeout_seconds)
         response.raise_for_status()
         return response.json()["data"].get("activeTargets", [])
@@ -68,7 +67,7 @@ class PrometheusClient:
             return 0
         return sum(1 for target in targets if target.get("labels", {}).get("job") == job_name and target.get("health") == "up")
 
-    def query(self, query: str) -> Any:
+    def query(self, query: str) -> list[JsonObject]:
         response = requests.get(
             f"{self.base_url}/api/v1/query",
             params={"query": query},
@@ -77,7 +76,7 @@ class PrometheusClient:
         response.raise_for_status()
         return response.json()["data"]["result"]
 
-    def query_range(self, query: str, start: float, end: float, step_seconds: int = 2) -> Any:
+    def query_range(self, query: str, start: float, end: float, step_seconds: int = 2) -> list[JsonObject]:
         response = requests.get(
             f"{self.base_url}/api/v1/query_range",
             params={"query": query, "start": start, "end": end, "step": step_seconds},
@@ -112,7 +111,7 @@ class PrometheusClient:
                         writer.writerow({"metric_name": name, "timestamp": timestamp, "value": value, "labels": labels})
 
 
-def metric_scalar(metrics: dict[str, Any], name: str) -> float:
+def metric_scalar(metrics: MetricsExport, name: str) -> float:
     entry = metrics.get(name, {})
     result = entry.get("result") or []
     if not result:
@@ -124,7 +123,7 @@ def metric_scalar(metrics: dict[str, Any], name: str) -> float:
         return 0.0
 
 
-def metric_average(metrics: dict[str, Any], base_name: str) -> float | None:
+def metric_average(metrics: MetricsExport, base_name: str) -> float | None:
     count = metric_scalar(metrics, f"{base_name}_count")
     if count <= 0:
         return None

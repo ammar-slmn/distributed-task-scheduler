@@ -1,5 +1,5 @@
 # Stage 1: Build
-FROM maven:3.9.9-eclipse-temurin-17-noble AS build
+FROM maven:3.9.9-eclipse-temurin-21-noble AS build
 
 WORKDIR /workspace
 
@@ -25,7 +25,7 @@ RUN mvn -B -pl worker -am package -Dmaven.test.skip=true && \
     cp /workspace/worker/target/worker-*.jar /workspace/worker/target/app.jar
 
 # Stage 2: Runtime
-FROM eclipse-temurin:17-jre-noble
+FROM eclipse-temurin:21-jre-noble
 
 WORKDIR /app
 

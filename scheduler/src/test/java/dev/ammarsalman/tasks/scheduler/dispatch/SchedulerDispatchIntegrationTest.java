@@ -44,7 +44,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class SchedulerDispatchIntegrationTest {
 
     @Container
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")
+    static PostgreSQLContainer<?> postgres = PostgresIntegrationTestSupport.newPostgresContainer()
             .withDatabaseName("tasks")
             .withUsername("tasks")
             .withPassword("tasks");

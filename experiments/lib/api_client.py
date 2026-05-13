@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import time
-from typing import Any
 
 import requests
+
+from experiments.lib.types import ClientResponse, JsonObject
 
 
 class ApiClient:
@@ -26,12 +27,12 @@ class ApiClient:
     def submit_task(
         self,
         task_type: str,
-        payload: dict[str, Any],
+        payload: JsonObject,
         correlation_id: str,
         idempotency_key: str | None = None,
         scheduled_time: str | None = None,
-    ) -> dict[str, Any]:
-        body: dict[str, Any] = {"task_type": task_type, "payload": payload}
+    ) -> ClientResponse:
+        body: JsonObject = {"task_type": task_type, "payload": payload}
         if idempotency_key:
             body["idempotency_key"] = idempotency_key
         if scheduled_time:
@@ -71,7 +72,7 @@ class ApiClient:
             }
 
 
-def parse_response_body(response: requests.Response) -> dict[str, Any]:
+def parse_response_body(response: requests.Response) -> JsonObject:
     if not response.content:
         return {}
     try:

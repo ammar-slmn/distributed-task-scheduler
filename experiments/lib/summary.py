@@ -2,15 +2,23 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import datetime
-from typing import Any
 
 from experiments.lib.prometheus_client import metric_average, metric_scalar
+from experiments.lib.types import (
+    DEAD_REASON_CANCELLED,
+    EnrichedTaskRow,
+    JsonObject,
+    JsonValue,
+    MetricsExport,
+    ScenarioConfig,
+    TASK_STATUS_DEAD,
+    TASK_STATUS_SUCCEEDED,
+    TERMINAL_TASK_STATUSES,
+    TaskRow,
+)
 
 
-TERMINAL_STATUSES = {"SUCCEEDED", "DEAD"}
-
-
-def parse_datetime(value: Any) -> datetime | None:
+def parse_datetime(value: JsonValue | datetime) -> datetime | None:
     if value is None or value == "":
         return None
     if isinstance(value, datetime):
@@ -22,7 +30,7 @@ def parse_datetime(value: Any) -> datetime | None:
         return None
 
 
-def milliseconds_between(start: Any, end: Any) -> float | None:
+def milliseconds_between(start: JsonValue | datetime, end: JsonValue | datetime) -> float | None:
     start_dt = parse_datetime(start)
     end_dt = parse_datetime(end)
     if start_dt is None or end_dt is None:
@@ -44,15 +52,15 @@ def percentile(values: list[float], percentile_value: int) -> float | None:
     return round(value, 3)
 
 
-def enrich_task_rows(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    enriched: list[dict[str, Any]] = []
+def enrich_task_rows(tasks: list[TaskRow]) -> list[EnrichedTaskRow]:
+    enriched: list[EnrichedTaskRow] = []
     for task in tasks:
         row = dict(task)
         row["end_to_end_latency_ms"] = milliseconds_between(row.get("created_at"), row.get("finished_at"))
         row["queue_wait_ms"] = milliseconds_between(row.get("created_at"), row.get("started_at"))
         row["execution_window_ms"] = milliseconds_between(row.get("started_at"), row.get("finished_at"))
-        row["is_terminal"] = row.get("status") in TERMINAL_STATUSES
-        row["is_cancelled"] = row.get("status") == "DEAD" and row.get("dead_reason") == "CANCELLED"
+        row["is_terminal"] = row.get("status") in TERMINAL_TASK_STATUSES
+        row["is_cancelled"] = row.get("status") == TASK_STATUS_DEAD and row.get("dead_reason") == DEAD_REASON_CANCELLED
         row["is_duplicate_candidate"] = int(row.get("attempts") or 0) > 1
         enriched.append(row)
     return enriched
@@ -60,19 +68,19 @@ def enrich_task_rows(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def build_summary(
     run_id: str,
-    scenario: dict[str, Any],
-    tasks: list[dict[str, Any]],
-    prometheus_metrics: dict[str, Any],
+    scenario: ScenarioConfig,
+    tasks: list[TaskRow],
+    prometheus_metrics: MetricsExport,
     run_duration_seconds: float,
-) -> dict[str, Any]:
+) -> JsonObject:
     enriched = enrich_task_rows(tasks)
     status_counts = Counter(str(task.get("status")) for task in enriched)
     dead_reason_counts = Counter(str(task.get("dead_reason")) for task in enriched if task.get("dead_reason"))
     attempt_counts = Counter(str(task.get("attempts")) for task in enriched)
 
     terminal_count = sum(1 for task in enriched if task.get("is_terminal"))
-    succeeded_count = status_counts.get("SUCCEEDED", 0)
-    dead_count = status_counts.get("DEAD", 0)
+    succeeded_count = status_counts.get(TASK_STATUS_SUCCEEDED, 0)
+    dead_count = status_counts.get(TASK_STATUS_DEAD, 0)
     cancelled_count = sum(1 for task in enriched if task.get("is_cancelled"))
     task_count = int(scenario["task_count"])
     postgres_attempt_total = sum(int(task.get("attempts") or 0) for task in enriched)

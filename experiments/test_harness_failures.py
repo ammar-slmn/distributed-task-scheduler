@@ -7,6 +7,7 @@ from test_bootstrap import add_repo_root_to_path
 add_repo_root_to_path()
 
 from experiments.run_experiment import prometheus_export_error, safe_fetch_tasks
+from experiments.lib.types import TaskRow
 
 
 class HarnessFailureTest(unittest.TestCase):
@@ -26,7 +27,7 @@ class HarnessFailureTest(unittest.TestCase):
 
     def test_safe_fetch_tasks_returns_error_message(self) -> None:
         class FailingPostgresClient:
-            def fetch_tasks(self, run_id: str) -> list[dict[str, object]]:
+            def fetch_tasks(self, run_id: str) -> list[TaskRow]:
                 raise RuntimeError(f"database unavailable for {run_id}")
 
         rows, error = safe_fetch_tasks(FailingPostgresClient(), "run-1")

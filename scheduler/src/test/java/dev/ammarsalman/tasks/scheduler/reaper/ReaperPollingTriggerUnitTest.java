@@ -1,5 +1,6 @@
 package dev.ammarsalman.tasks.scheduler.reaper;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -29,7 +30,7 @@ class ReaperPollingTriggerUnitTest {
     }
 
     @Test
-    void pollStopsAfterFirstFailureAndSwallowsAfterLogging() {
+    void pollStopsAfterFirstFailureAndPropagates() {
         ExpiredLeaseRecoveryService expiredLeaseRecoveryService = mock(ExpiredLeaseRecoveryService.class);
         StaleDispatchRecoveryService staleDispatchRecoveryService = mock(StaleDispatchRecoveryService.class);
         OrphanExhaustedRecoveryService orphanExhaustedRecoveryService = mock(OrphanExhaustedRecoveryService.class);
@@ -39,7 +40,7 @@ class ReaperPollingTriggerUnitTest {
                 orphanExhaustedRecoveryService);
         doThrow(new IllegalStateException("reaper failed")).when(expiredLeaseRecoveryService).recoverExpiredLeases();
 
-        trigger.poll();
+        assertThrows(IllegalStateException.class, trigger::poll);
 
         verify(expiredLeaseRecoveryService).recoverExpiredLeases();
         org.mockito.Mockito.verifyNoInteractions(staleDispatchRecoveryService, orphanExhaustedRecoveryService);

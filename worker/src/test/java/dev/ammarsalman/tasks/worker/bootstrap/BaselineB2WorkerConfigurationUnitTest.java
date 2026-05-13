@@ -1,17 +1,19 @@
-package dev.ammarsalman.tasks.worker.config;
+package dev.ammarsalman.tasks.worker.bootstrap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import dev.ammarsalman.tasks.common.ExecutionMode;
 import dev.ammarsalman.tasks.common.retry.RetryBackoffCalculator;
+import dev.ammarsalman.tasks.worker.config.WorkerProperties;
 import dev.ammarsalman.tasks.worker.consumer.ReadyTaskExecutionConsumer;
+import dev.ammarsalman.tasks.worker.execution.BaselineB2TaskExecutionRunner;
+import dev.ammarsalman.tasks.worker.execution.BaselineB2WorkerExecutionStrategy;
 import dev.ammarsalman.tasks.worker.execution.HybridLeasedWorkerExecutionStrategy;
-import dev.ammarsalman.tasks.worker.execution.TaskExecutionRunner;
 import dev.ammarsalman.tasks.worker.execution.WorkerExecutionService;
 import dev.ammarsalman.tasks.worker.execution.WorkerModeExecutionStrategy;
 import dev.ammarsalman.tasks.worker.execution.WorkerTaskClassifier;
-import dev.ammarsalman.tasks.worker.finalise.WorkerOutcomeHandler;
+import dev.ammarsalman.tasks.worker.finalise.BaselineB2WorkerOutcomeHandler;
 import dev.ammarsalman.tasks.worker.handler.TaskHandlerRegistry;
 import dev.ammarsalman.tasks.worker.kafka.WorkerRuntimeSideEffectPublisher;
 import dev.ammarsalman.tasks.worker.lease.HybridLeaseManager;
@@ -26,43 +28,39 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 
-class HybridLeasedWorkerConfigurationUnitTest {
+class BaselineB2WorkerConfigurationUnitTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withUserConfiguration(TestConfiguration.class, HybridLeasedWorkerConfiguration.class);
+            .withUserConfiguration(TestConfiguration.class, BaselineB2WorkerConfiguration.class);
 
     @Test
-    void registersHybridRuntimeBeansWhenModeIsHybridLeased() {
-        contextRunner.withPropertyValues(validProperties("tasks.mode=HYBRID_LEASED"))
+    void registersB2RuntimeBeansWhenModeIsKafkaOnlyB2() {
+        contextRunner.withPropertyValues("tasks.mode=KAFKA_ONLY_B2")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
-                    assertThat(context).hasSingleBean(HybridLeaseManager.class);
-                    assertThat(context).hasSingleBean(TaskExecutionRunner.class);
-                    assertThat(context).hasSingleBean(WorkerOutcomeHandler.class);
-                    assertThat(context).hasSingleBean(HybridLeasedWorkerExecutionStrategy.class);
+                    assertThat(context).hasSingleBean(BaselineB2TaskExecutionRunner.class);
+                    assertThat(context).hasSingleBean(BaselineB2WorkerOutcomeHandler.class);
+                    assertThat(context).hasSingleBean(BaselineB2WorkerExecutionStrategy.class);
                     assertThat(context).hasSingleBean(WorkerExecutionService.class);
                     assertThat(context).hasSingleBean(ReadyTaskExecutionConsumer.class);
+                    assertThat(context).doesNotHaveBean(HybridLeaseManager.class);
+                    assertThat(context).doesNotHaveBean(HybridLeasedWorkerExecutionStrategy.class);
                     assertThat(context.getBean(WorkerModeExecutionStrategy.class))
-                            .isSameAs(context.getBean(HybridLeasedWorkerExecutionStrategy.class));
+                            .isSameAs(context.getBean(BaselineB2WorkerExecutionStrategy.class));
                 });
     }
 
     @Test
-    void doesNotRegisterHybridRuntimeBeansWhenHybridModePropertyIsAbsent() {
+    void doesNotRegisterB2RuntimeBeansWhenB2ModePropertyIsAbsent() {
         contextRunner.run(context -> {
             assertThat(context).hasNotFailed();
-            assertThat(context).doesNotHaveBean(HybridLeaseManager.class);
-            assertThat(context).doesNotHaveBean(TaskExecutionRunner.class);
-            assertThat(context).doesNotHaveBean(WorkerOutcomeHandler.class);
-            assertThat(context).doesNotHaveBean(HybridLeasedWorkerExecutionStrategy.class);
+            assertThat(context).doesNotHaveBean(BaselineB2TaskExecutionRunner.class);
+            assertThat(context).doesNotHaveBean(BaselineB2WorkerOutcomeHandler.class);
+            assertThat(context).doesNotHaveBean(BaselineB2WorkerExecutionStrategy.class);
             assertThat(context).doesNotHaveBean(WorkerModeExecutionStrategy.class);
             assertThat(context).doesNotHaveBean(WorkerExecutionService.class);
             assertThat(context).doesNotHaveBean(ReadyTaskExecutionConsumer.class);
         });
-    }
-
-    private String[] validProperties(String modeProperty) {
-        return new String[] {modeProperty};
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -75,8 +73,6 @@ class HybridLeasedWorkerConfigurationUnitTest {
             if (configuredMode != null) {
                 workerProperties.setMode(ExecutionMode.valueOf(configuredMode));
             }
-            workerProperties.setLeaseDurationSeconds(30);
-            workerProperties.setLeaseRenewSeconds(10);
             workerProperties.setMaxRetriesDefault(5);
             workerProperties.getWorker().setMaxHandlerRuntimeMs(240000);
             return workerProperties;
@@ -120,11 +116,6 @@ class HybridLeasedWorkerConfigurationUnitTest {
         @Bean
         Clock clock() {
             return Clock.systemUTC();
-        }
-
-        @Bean
-        String workerIdentity() {
-            return "worker-test";
         }
     }
 }
