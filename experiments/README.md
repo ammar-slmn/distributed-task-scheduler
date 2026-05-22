@@ -226,12 +226,7 @@ Use `--debug-artifacts` when queue-depth time series, client responses, or logs 
 - `analysis/attempt_distribution.csv`: attempt-count distribution by run.
 - `analysis/recovery_metrics.csv`: recovery counts, recovery latency, guard misses, and lease-acquire misses.
 - `analysis/queue_depth_by_run.csv`: sample count, max, p95, and mean queue depth per run from `prometheus_samples.csv`.
-- `analysis/plots/*.png`: report-ready plots grouped by RQ.
-
-Current queue-depth plots:
-
-- `rq2_backoff_vs_p95_queue_depth.png`
-- `rq3_scenario_vs_p95_queue_depth.png`
+- `analysis/plots/*.png`: plots grouped by RQ.
 
 ## Metric Semantics
 

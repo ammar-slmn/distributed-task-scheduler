@@ -131,12 +131,12 @@ Submit an immediate `sleep` task:
 
 ```powershell
 $body = @{
-  taskType = "sleep"
+  task_type = "sleep"
   payload = @{ durationMs = 1000 }
-  idempotencyKey = "demo-sleep-1"
+  idempotency_key = "example-sleep-1"
 } | ConvertTo-Json
 
-Invoke-RestMethod -Method Post -Uri "http://localhost:8080/tasks" -ContentType "application/json" -Body $body -Headers @{ "X-Correlation-Id" = "demo-run-1" }
+Invoke-RestMethod -Method Post -Uri "http://localhost:8080/tasks" -ContentType "application/json" -Body $body -Headers @{ "X-Correlation-Id" = "example-run-1" }
 ```
 
 Query a task:

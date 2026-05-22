@@ -1,37 +1,26 @@
-# Docker build context exclusions
-# Speed up builds and reduce context size
 
-# Version control
 .git/
 .gitignore
 
-# IDE metadata
 .idea/
 **/.project
 **/.classpath
 **/.factorypath
 **/.settings/
 
-# Build outputs
 **/target/
 **/bin/
 
-# Documentation and experiments (not needed in container builds)
 docs/
 experiments/
 results/
 loadgen/
 system-tests/
 
-# Environment and local config
 .env
 .env.*
 !.env.example
 
-# Codex (local planning/guidance)
-.codex/
-
-# Maven wrapper and local builds
 .mvn/
 mvnw
 mvnw.cmd
