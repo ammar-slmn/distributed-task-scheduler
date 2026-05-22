@@ -1,18 +1,16 @@
-/.codex
 .idea
 
 .env
 target/
+.pytest_cache/
 
 .classpath
 .project
 .factorypath
 .settings/
 
-# Build output
 bin/
 
-# Experiment harness outputs
 experiments/.venv/
 experiments/results/*
 !experiments/results/.gitkeep

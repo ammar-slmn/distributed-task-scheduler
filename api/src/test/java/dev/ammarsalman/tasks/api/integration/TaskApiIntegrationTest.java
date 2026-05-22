@@ -493,9 +493,9 @@ class TaskApiIntegrationTest {
     }
 
     @Test
-    void phaseThreeSmokePathSupportsSubmitGetCancelAndFollowUpGet() {
-        String idempotencyKey = "idem-phase3-smoke-" + UUID.randomUUID();
-        String correlationId = "corr-phase3-smoke-" + UUID.randomUUID();
+    void submitGetCancelAndFollowUpGetPreserveTaskStateAndEvents() {
+        String idempotencyKey = "idem-submit-get-cancel-" + UUID.randomUUID();
+        String correlationId = "corr-submit-get-cancel-" + UUID.randomUUID();
         Instant scheduledTime = Instant.now().plus(Duration.ofHours(2)).truncatedTo(ChronoUnit.MICROS);
 
         ResponseEntity<TaskView> createResponse = submitTask(new SubmitTaskRequest(
